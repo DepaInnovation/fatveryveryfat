@@ -1,0 +1,4 @@
+Branch,MAE,RMSE,R2,Status
+"1) Body-only (BMI_body, VisualBMI GroupKFold)",5.3035,6.9407,0.1986,TRAINED & READY
+2) Face-only (face-to-bmi-vit),,,,MISSING PRETRAINED WEIGHTS (No Mock)
+3) Dual-Branch Late Fusion (Bates & Granger),,,,AUTO-FALLBACK -> Body-only (w_body=1.0)

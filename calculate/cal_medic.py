@@ -370,23 +370,32 @@ def build_clinical_interpretation(
 class EvalFatClinicalPredictor:
     """Reusable predictor wrapping an exported model + `model_config.json` + clinical interpreter."""
 
+    @staticmethod
+    def _find_config_path(model_dir: Path) -> Optional[Path]:
+        for name in ("model_config(new).json", "model_config.json"):
+            candidate = model_dir / name
+            if candidate.is_file():
+                return candidate
+        return None
+
     def __init__(self, model_dir: Optional[Union[str, Path]] = None) -> None:
         if model_dir is not None:
             resolved_dir = Path(model_dir)
-        elif (DEFAULT_VISION4_BAYESIAN_DIR / "model_config.json").is_file():
+        elif self._find_config_path(DEFAULT_VISION4_BAYESIAN_DIR) is not None:
             resolved_dir = DEFAULT_VISION4_BAYESIAN_DIR
-        elif (DEFAULT_VISION4_FALLBACK_DIR / "model_config.json").is_file():
+        elif self._find_config_path(DEFAULT_VISION4_FALLBACK_DIR) is not None:
             resolved_dir = DEFAULT_VISION4_FALLBACK_DIR
         else:
             raise FileNotFoundError(
                 f"ไม่พบโฟลเดอร์โมเดลที่ Export ไว้ใน {DEFAULT_VISION4_BAYESIAN_DIR} "
-                "(กรุณารัน train/train.py เพื่อ Export โมเดลก่อน)"
+                "(กรุณารัน train/train_bodyfat.py หรือ train/train.py เพื่อ Export โมเดลก่อน)"
             )
 
         self.model_dir: Path = resolved_dir
-        self.config_path: Path = resolved_dir / "model_config.json"
-        if not self.config_path.is_file():
-            raise FileNotFoundError(f"ไม่พบไฟล์ model_config.json ใน {resolved_dir}")
+        found_cfg = self._find_config_path(resolved_dir)
+        if found_cfg is None:
+            raise FileNotFoundError(f"ไม่พบไฟล์ model_config(new).json หรือ model_config.json ใน {resolved_dir}")
+        self.config_path: Path = found_cfg
 
         with open(self.config_path, "r", encoding="utf-8") as f:
             self.config: Dict[str, Any] = json.load(f)
@@ -394,7 +403,7 @@ class EvalFatClinicalPredictor:
         self.feature_columns: List[str] = list(self.config["feature_columns"])
         self.model_format: str = str(self.config.get("model_format", "joblib"))
         self.model_path: Path = resolved_dir / self.config["model_file"]
-        self.fallback_std: float = float(self.config.get("fallback_uncertainty_std", 4.38))
+        self.fallback_std: float = float(self.config.get("fallback_uncertainty_std", 4.17))
         self.model: Any = self._load_model()
 
     def _load_model(self) -> Any:
@@ -446,7 +455,7 @@ class EvalFatClinicalPredictor:
         warnings: List[str] = []
 
         scope_note = str(self.config.get("dataset_scope_note", "")).lower()
-        if sex.lower() == "female" and "male" in scope_note:
+        if sex.lower() == "female" and "male" in scope_note and "female" not in scope_note:
             warnings.append(
                 "คำเตือนด้านกลุ่มตัวอย่าง: โมเดลชุดนี้เทรนจากข้อมูลเพศชายผู้ใหญ่ (adult male, age 22–81) "
                 "ผลทำนายสำหรับเพศหญิงอาจมีความคลาดเคลื่อน ควรใช้เพื่ออ้างอิงเบื้องต้นเท่านั้น"
@@ -483,12 +492,17 @@ class EvalFatClinicalPredictor:
         bmi = weight_kg / ((height_cm / 100.0) ** 2)
         whtr = abdomen_cm / height_cm
 
+        sex_encoding = self.config.get("sex_encoding") or {"male": 1.0, "female": 0.0}
+        sex_num = float(sex_encoding.get(sex.lower(), 1.0 if sex.lower() == "male" else 0.0))
+
         feature_dict: Dict[str, float] = dict(extra_features or {})
         feature_dict.update(
             {
                 "Age": float(age),
+                "Sex": sex_num,
                 "BMI": float(bmi),
                 "Abdomen": float(abdomen_cm),
+                "Abdomen_cm": float(abdomen_cm),
                 "WHtR": float(whtr),
             }
         )
@@ -496,7 +510,7 @@ class EvalFatClinicalPredictor:
         missing = [c for c in self.feature_columns if c not in feature_dict or feature_dict[c] is None]
         if missing:
             raise ValueError(
-                f"โมเดล '{self.config['model_name']}' ({self.config['experiment_key']}) "
+                f"โมเดล '{self.config['model_name']}' ({self.config.get('experiment_key', self.config.get('mode', 'unknown'))}) "
                 f"ขาดฟีเจอร์ที่จำเป็น: {missing}"
             )
 
@@ -521,10 +535,10 @@ class EvalFatClinicalPredictor:
             "status": "success",
             "model_info": {
                 "model_name": self.config["model_name"],
-                "experiment_key": self.config["experiment_key"],
+                "experiment_key": self.config.get("experiment_key") or self.config.get("mode", "unknown"),
                 "feature_columns": self.feature_columns,
                 "uncertainty_source": std_source,
-                "cv_rmse": self.config.get("cv_metrics", {}).get("rmse_mean"),
+                "cv_rmse": self.config.get("cv_metrics", {}).get("rmse_mean") or self.config.get("cv_rmse"),
                 "dataset_scope_note": self.config.get("dataset_scope_note"),
             },
             "clinical_report": clinical,

@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import sys
 
-from calculate.calculate import EvalFatClinicalPredictor, format_clinical_report_txt
+from calculate.cal_medic import EvalFatClinicalPredictor, format_clinical_report_txt
 
 
 def _assert_math_consistency(report: dict, case_name: str) -> None:
@@ -35,11 +35,11 @@ def run_all_tests() -> None:
     print(f"Model path  : {predictor.model_path}\n")
 
     # ------------------------------------------------------------------
-    # Case 1: Healthy (ชาย อายุ 28 สูง 175 นน. 66 รอบเอว 77 ซม. — ลีน/สมส่วน)
+    # Case 1: Healthy (ชาย อายุ 28 สูง 175 นน. 62 รอบเอว 72 ซม. — ลีน/สมส่วน)
     # ------------------------------------------------------------------
     res_healthy = predictor.predict_clinical_report(
-        age=28, weight_kg=66.0, height_cm=175.0, abdomen_cm=77.0,
-        sex="male", gallagher_reference="standard",
+        age=28, weight_kg=62.0, height_cm=175.0, abdomen_cm=72.0,
+        sex="male", gallagher_reference="asian",
     )
     _assert_math_consistency(res_healthy, "Case 1: Healthy")
     cat1 = res_healthy["clinical_report"]["classifications"]["gallagher_body_fat"]["category"]
@@ -84,16 +84,16 @@ def run_all_tests() -> None:
     )
 
     # ------------------------------------------------------------------
-    # Case 4: Out-of-Range Warnings (อายุ 18 ปี < 22 และ BMI สูงมาก > 39.08)
+    # Case 4: Out-of-Range Warnings (อายุ 75 ปี > 59, BMI > 63.4, Abdomen > 166 ซม.)
     # ------------------------------------------------------------------
     res_oor = predictor.predict_clinical_report(
-        age=18, weight_kg=130.0, height_cm=170.0, abdomen_cm=130.0,
+        age=75, weight_kg=200.0, height_cm=170.0, abdomen_cm=175.0,
         sex="female", gallagher_reference="asian",
     )
     _assert_math_consistency(res_oor, "Case 4: Out-of-Range")
     warns4 = res_oor["clinical_report"]["warnings"]
-    assert len(warns4) >= 3, f"Expected multiple out-of-range/sex warnings, got {warns4}"
-    print(f"✅ Case 4 (Out-of-Range & Sex Warnings) PASSED -> {len(warns4)} warnings triggered")
+    assert len(warns4) >= 3, f"Expected multiple out-of-range warnings, got {warns4}"
+    print(f"✅ Case 4 (Out-of-Range Warnings) PASSED -> {len(warns4)} warnings triggered")
 
     print("\n" + "=" * 72)
     print("ตัวอย่างรายงานภาษาไทย (Case 2 — Borderline):")

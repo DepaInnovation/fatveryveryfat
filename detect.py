@@ -66,6 +66,10 @@ if __name__ == "__main__":
         raise ValueError(f"MODE ไม่ถูกต้อง: {MODE} (กรุณาใส่ 0 = ยืนตรง หรือ 1 = ยกมือจับหัว)")
 
     # 3. บันทึกไฟล์ result.json, result.txt และ ml_features.csv ลงในโฟลเดอร์ test_N
+    result["input_images"] = {
+        "front": FRONT_IMAGE,
+        "side": SIDE_IMAGE,
+    }
     result_json_path = test_dir / "result.json"
     with open(result_json_path, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)

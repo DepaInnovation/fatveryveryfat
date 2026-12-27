@@ -1,93 +1,198 @@
 {
   "status": "success",
-  "model_info": {
-    "model_name": "BayesianRidge",
-    "experiment_key": "vision4_cleaned",
-    "feature_columns": [
-      "Age",
-      "BMI",
-      "Abdomen",
-      "WHtR"
-    ],
-    "uncertainty_source": "native_return_std",
-    "cv_rmse": 4.3825,
-    "dataset_scope_note": "Trained on adult male anthropometric dataset (age 22-81)"
+  "test_dir": "results/test_12",
+  "comparison_summary": {
+    "precision_body_fat_pct": 39.94,
+    "zero_input_body_fat_pct": 42.59,
+    "body_fat_diff_zero_minus_precision": 2.65,
+    "precision_bmi": 37.18,
+    "zero_input_bmi": 27.9449,
+    "bmi_diff_zero_minus_precision": -9.24
   },
-  "clinical_report": {
-    "inputs": {
-      "sex": "male",
-      "age": 18.0,
-      "height_cm": 172.0,
-      "weight_kg": 109.99,
-      "abdomen_cm": 126.89,
-      "whtr": 0.7377
-    },
-    "body_composition": {
-      "body_fat_pct": 44.67,
-      "body_fat_std_pct": 4.6,
-      "body_fat_range_68_pct": [
-        40.06,
-        49.27
+  "precision_mode": {
+    "status": "success",
+    "model_info": {
+      "model_name": "BayesianRidge_NHANES_J_precision",
+      "experiment_key": "nhanes_dxa_precision",
+      "feature_columns": [
+        "Age",
+        "Sex",
+        "BMI",
+        "Abdomen_cm",
+        "WHtR"
       ],
-      "bmi_kg_m2": 37.18,
-      "fat_mass_kg": 49.13,
-      "fat_mass_std_kg": 5.06,
-      "ffm_kg": 60.86,
-      "fmi_kg_m2": 16.61,
-      "ffmi_kg_m2": 20.57
+      "uncertainty_source": "native_return_std",
+      "cv_rmse": 4.1727,
+      "dataset_scope_note": "Trained on CDC NHANES 2017–2018 Whole-Body DXA (Male & Female, age 8–59, incl. Asian n=559)"
     },
-    "classifications": {
-      "gallagher_body_fat": {
-        "reference": "asian",
+    "clinical_report": {
+      "inputs": {
         "sex": "male",
-        "age_band": "20-39",
-        "cutoffs_pct": {
-          "low_lt": 13.0,
-          "healthy_lt": 23.0,
-          "overfat_lt": 28.0
-        },
-        "category": "Obese",
-        "category_th": "ภาวะอ้วน / ไขมันสะสมสูง (Obese)"
-      },
-      "kelly_fmi": {
-        "reference": "Kelly et al. (2009) NHANES DXA",
-        "sex": "male",
-        "fmi_kg_m2": 16.61,
-        "category": "Obese Class III",
-        "category_th": "อ้วนระดับ 3 (Obese Class III)"
-      },
-      "central_obesity": {
+        "age": 18.0,
+        "height_cm": 172.0,
+        "weight_kg": 109.99,
         "abdomen_cm": 126.89,
-        "abdomen_cutoff_asian_cm": 90.0,
-        "abdomen_risk": "High Risk",
-        "abdomen_risk_th": "ความเสี่ยงสูง (≥ 90 ซม.)",
-        "whtr": 0.7377,
-        "whtr_risk": "High Risk",
-        "whtr_risk_th": "ความเสี่ยงสูง (≥ 0.60)",
-        "overall_risk": "High Central Obesity Risk",
-        "overall_risk_th": "มีความเสี่ยงภาวะอ้วนลงพุงสูง"
+        "whtr": 0.7377
+      },
+      "body_composition": {
+        "body_fat_pct": 39.94,
+        "body_fat_std_pct": 4.18,
+        "body_fat_range_68_pct": [
+          35.77,
+          44.12
+        ],
+        "bmi_kg_m2": 37.18,
+        "fat_mass_kg": 43.93,
+        "fat_mass_std_kg": 4.59,
+        "ffm_kg": 66.06,
+        "fmi_kg_m2": 14.85,
+        "ffmi_kg_m2": 22.33
+      },
+      "classifications": {
+        "gallagher_body_fat": {
+          "reference": "asian",
+          "sex": "male",
+          "age_band": "20-39",
+          "cutoffs_pct": {
+            "low_lt": 13.0,
+            "healthy_lt": 23.0,
+            "overfat_lt": 28.0
+          },
+          "category": "Obese",
+          "category_th": "ภาวะอ้วน / ไขมันสะสมสูง (Obese)"
+        },
+        "kelly_fmi": {
+          "reference": "Kelly et al. (2009) NHANES DXA",
+          "sex": "male",
+          "fmi_kg_m2": 14.85,
+          "category": "Obese Class II",
+          "category_th": "อ้วนระดับ 2 (Obese Class II)"
+        },
+        "central_obesity": {
+          "abdomen_cm": 126.89,
+          "abdomen_cutoff_asian_cm": 90.0,
+          "abdomen_risk": "High Risk",
+          "abdomen_risk_th": "ความเสี่ยงสูง (≥ 90 ซม.)",
+          "whtr": 0.7377,
+          "whtr_risk": "High Risk",
+          "whtr_risk_th": "ความเสี่ยงสูง (≥ 0.60)",
+          "overall_risk": "High Central Obesity Risk",
+          "overall_risk_th": "มีความเสี่ยงภาวะอ้วนลงพุงสูง"
+        }
+      },
+      "uncertainty_borderline": {
+        "is_borderline": false,
+        "lower_bf_pct": 35.77,
+        "upper_bf_pct": 44.12,
+        "overlapping_categories": [
+          "Obese"
+        ],
+        "explanation_th": "ค่าประเมินและช่วงความไม่แน่นอน (35.77%–44.12%) อยู่ในระดับ ภาวะอ้วน / ไขมันสะสมสูง (Obese) อย่างชัดเจน",
+        "explanation_en": "Estimated range (35.77%–44.12%) falls consistently within the 'Obese' category."
+      },
+      "warnings": [
+        "ข้อมืออยู่ต่ำกว่าระดับไหล่ในภาพด้านข้าง",
+        "อายุ 18 ปี ต่ำกว่าช่วงมาตรฐาน Gallagher (20–79 ปี) — อ้างอิงกลุ่ม 20–39 ปีแทน"
+      ],
+      "medical_disclaimer": {
+        "th": "ผลลัพธ์นี้เป็นการคัดกรองและประเมินองค์ประกอบร่างกายเบื้องต้นด้วยปัญญาประดิษฐ์ ไม่ใช่การวินิจฉัยทางการแพทย์ กรุณาปรึกษาแพทย์หรือตรวจยืนยันด้วยวิธีมาตรฐาน (เช่น DXA/BIA) หากต้องการวางแผนการรักษาหรือดูแลสุขภาพเชิงลึก",
+        "en": "This report is an AI-based preliminary health screening and not a clinical medical diagnosis. Please consult a healthcare professional or confirm with reference methods (e.g., DXA/BIA) for clinical decision-making."
       }
     },
-    "uncertainty_borderline": {
-      "is_borderline": false,
-      "lower_bf_pct": 40.06,
-      "upper_bf_pct": 49.27,
-      "overlapping_categories": [
-        "Obese"
-      ],
-      "explanation_th": "ค่าประเมินและช่วงความไม่แน่นอน (40.06%–49.27%) อยู่ในระดับ ภาวะอ้วน / ไขมันสะสมสูง (Obese) อย่างชัดเจน",
-      "explanation_en": "Estimated range (40.06%–49.27%) falls consistently within the 'Obese' category."
+    "vision_mode": "hands_on_head"
+  },
+  "zero_input_mode": {
+    "status": "success",
+    "mode": "zero_input",
+    "posture_mode": "hands_on_head",
+    "inputs": {
+      "age": 18.0,
+      "sex": "male"
+    },
+    "bmi_estimation": {
+      "status": "success",
+      "fusion_status": "fallback_body_only",
+      "bmi_fused": 27.9449,
+      "bmi_std": 6.9407,
+      "bmi_body": 27.9449,
+      "bmi_face": null,
+      "weights": {
+        "w_body": 1.0,
+        "w_face": 0.0
+      },
+      "quality": {
+        "landmark_confidence": 0.9992,
+        "body_passed": true,
+        "face_detected": true,
+        "face_method": "opencv_haar_face",
+        "face_passed": false,
+        "confidence_reduced": true
+      },
+      "body_ratios": {
+        "is_female": 0.0,
+        "shoulder_width_norm": 0.187236,
+        "hip_width_norm": 0.118374,
+        "torso_length_norm": 0.310704,
+        "shoulder_to_hip_ratio": 1.581727,
+        "torso_to_shoulder_ratio": 1.659424,
+        "left_arm_length_norm": 0.292102,
+        "right_arm_length_norm": 0.29812,
+        "left_leg_length_norm": 0.374832,
+        "right_leg_length_norm": 0.380326,
+        "body_area_proxy": 0.047477,
+        "waist_width_to_height": 0.259574,
+        "waist_depth_to_height": 0.224681,
+        "silhouette_area_to_h2": 0.240395
+      },
+      "warnings": [
+        "ยังไม่มีไฟล์ Pretrained Weights ของ face-to-bmi-vit ที่ '/Users/rifhan/Desktop/PSU_COMSCI/code_evalfat/models/face_to_bmi_vit.pth' — กรุณาโคลนและดาวน์โหลด/เทรน weight จาก https://github.com/liujie-zheng/face-to-bmi-vit แล้ววางไฟล์ไว้ที่ '/Users/rifhan/Desktop/PSU_COMSCI/code_evalfat/models/face_to_bmi_vit.pth'",
+        "สลับใช้สายลำตัว (BMI_body) น้ำหนัก 1.0 อัตโนมัติ — ความเชื่อมั่นลดลงกว่าการผสาน 2 สาย"
+      ]
+    },
+    "features_used": {
+      "Age": 18.0,
+      "Sex": 1.0,
+      "BMI": 27.9449,
+      "WHtR": 0.7377
+    },
+    "prediction": {
+      "body_fat_pct": 42.59,
+      "body_fat_std_total": 4.47,
+      "body_fat_std_model_only": 4.19,
+      "body_fat_std_from_bmi": 1.56,
+      "body_fat_range_68_pct": [
+        38.11,
+        47.06
+      ]
+    },
+    "clinical_risk": {
+      "gallagher_category": "Obese",
+      "gallagher_reference": "asian",
+      "gallagher_age_band": "20-39",
+      "whtr": 0.7377,
+      "whtr_risk": "High Risk",
+      "borderline": {
+        "is_borderline": false,
+        "lower_bf_pct": 38.11,
+        "upper_bf_pct": 47.06,
+        "overlapping_categories": [
+          "Obese"
+        ],
+        "explanation_th": "ค่าประเมินและช่วงความไม่แน่นอน (38.11%–47.06%) อยู่ในระดับ ภาวะอ้วน / ไขมันสะสมสูง (Obese) อย่างชัดเจน",
+        "explanation_en": "Estimated range (38.11%–47.06%) falls consistently within the 'Obese' category."
+      }
+    },
+    "model_info": {
+      "model_name": "BayesianRidge_NHANES_J_zero_input",
+      "n_samples": 3617,
+      "cv_rmse": 4.1816,
+      "sklearn_version": "1.9.1"
     },
     "warnings": [
-      "ข้อมืออยู่ต่ำกว่าระดับไหล่ในภาพด้านข้าง",
-      "ค่า Age=18 อยู่นอกช่วงข้อมูลเทรน (22–81) — ความแม่นยำอาจลดลง",
-      "ค่า Abdomen=126.9 อยู่นอกช่วงข้อมูลเทรน (70.4–126.2) — ความแม่นยำอาจลดลง",
+      "ยังไม่มีไฟล์ Pretrained Weights ของ face-to-bmi-vit ที่ '/Users/rifhan/Desktop/PSU_COMSCI/code_evalfat/models/face_to_bmi_vit.pth' — กรุณาโคลนและดาวน์โหลด/เทรน weight จาก https://github.com/liujie-zheng/face-to-bmi-vit แล้ววางไฟล์ไว้ที่ '/Users/rifhan/Desktop/PSU_COMSCI/code_evalfat/models/face_to_bmi_vit.pth'",
+      "สลับใช้สายลำตัว (BMI_body) น้ำหนัก 1.0 อัตโนมัติ — ความเชื่อมั่นลดลงกว่าการผสาน 2 สาย",
       "อายุ 18 ปี ต่ำกว่าช่วงมาตรฐาน Gallagher (20–79 ปี) — อ้างอิงกลุ่ม 20–39 ปีแทน"
     ],
-    "medical_disclaimer": {
-      "th": "ผลลัพธ์นี้เป็นการคัดกรองและประเมินองค์ประกอบร่างกายเบื้องต้นด้วยปัญญาประดิษฐ์ ไม่ใช่การวินิจฉัยทางการแพทย์ กรุณาปรึกษาแพทย์หรือตรวจยืนยันด้วยวิธีมาตรฐาน (เช่น DXA/BIA) หากต้องการวางแผนการรักษาหรือดูแลสุขภาพเชิงลึก",
-      "en": "This report is an AI-based preliminary health screening and not a clinical medical diagnosis. Please consult a healthcare professional or confirm with reference methods (e.g., DXA/BIA) for clinical decision-making."
-    }
-  },
-  "vision_mode": "hands_on_head"
+    "disclaimer": "ใช้เพื่อการคัดกรองเบื้องต้นเท่านั้น ไม่ใช่การวินิจฉัยทางการแพทย์ (Screening Only)"
+  }
 }

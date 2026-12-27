@@ -1,0 +1,28 @@
+{
+  "model_name": "BMI_body_ExtraTrees",
+  "model_format": "joblib",
+  "model_file": "model.joblib",
+  "dataset": "student/Data/VisualBMI/extracted_visualbmi_features.csv",
+  "cv_strategy": "5-Fold GroupKFold by person_id",
+  "features": [
+    "is_female",
+    "shoulder_width_norm",
+    "hip_width_norm",
+    "torso_length_norm",
+    "shoulder_to_hip_ratio",
+    "torso_to_shoulder_ratio",
+    "left_arm_length_norm",
+    "right_arm_length_norm",
+    "left_leg_length_norm",
+    "right_leg_length_norm",
+    "body_area_proxy"
+  ],
+  "cv_mae": 5.3035,
+  "cv_rmse": 6.9407,
+  "cv_mse": 48.1732,
+  "cv_r2": 0.1986,
+  "n_samples": 5813,
+  "n_persons": 2942,
+  "sklearn_version": "1.9.1",
+  "exported_at": "2026-12-27T20:20:58.448198+00:00"
+}

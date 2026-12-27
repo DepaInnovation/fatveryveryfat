@@ -1,0 +1,53 @@
+{
+  "model_name": "OLS (Linear)",
+  "model_slug": "ols_linear",
+  "model_format": "joblib",
+  "model_file": "model.joblib",
+  "experiment_key": "vision4_cleaned",
+  "experiment_title": "Vision-4 Cleaned",
+  "cleaned_outliers": true,
+  "outlier_rule": "BodyFat >= 2.0 and BMI <= 42.0",
+  "target_column": "BodyFat",
+  "feature_columns": [
+    "Age",
+    "BMI",
+    "Abdomen",
+    "WHtR"
+  ],
+  "n_train_rows": 249,
+  "supports_return_std": false,
+  "cv_metrics": {
+    "mae_mean": 3.6085,
+    "mae_sd": 0.3747,
+    "rmse_mean": 4.3816,
+    "rmse_sd": 0.391,
+    "r2_mean": 0.7041,
+    "train_rmse": 4.3036,
+    "overfit_gap": 0.0781
+  },
+  "fallback_uncertainty_std": 4.3816,
+  "feature_stats": {
+    "Age": {
+      "min": 22.0,
+      "median": 43.0,
+      "max": 81.0
+    },
+    "BMI": {
+      "min": 19.04,
+      "median": 25.11,
+      "max": 39.08
+    },
+    "Abdomen": {
+      "min": 70.4,
+      "median": 91.0,
+      "max": 126.2
+    },
+    "WHtR": {
+      "min": 0.3967,
+      "median": 0.5144,
+      "max": 0.7511
+    }
+  },
+  "dataset_scope_note": "Trained on adult male anthropometric dataset (age 22-81)",
+  "exported_at": "2026-12-23T05:55:22.877876+00:00"
+}

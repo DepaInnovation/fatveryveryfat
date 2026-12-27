@@ -1,0 +1,9 @@
+Mode,Group,RMSE,MAE,R2,Train_RMSE,Overfit_Gap
+zero_input,Overall (All),4.1816,3.3145,0.7682,4.1751,0.0065
+zero_input,Male (RIAGENDR=1),4.0777,3.2342,0.6847,,
+zero_input,Female (RIAGENDR=2),4.2779,3.3932,0.6331,,
+zero_input,Asian (RIDRETH3=6),3.9267,3.044,0.6734,,
+precision,Overall (All),4.1727,3.3132,0.7692,4.1646,0.0081
+precision,Male (RIAGENDR=1),4.0747,3.2398,0.6852,,
+precision,Female (RIAGENDR=2),4.2638,3.3853,0.6355,,
+precision,Asian (RIDRETH3=6),3.9233,3.0471,0.6738,,

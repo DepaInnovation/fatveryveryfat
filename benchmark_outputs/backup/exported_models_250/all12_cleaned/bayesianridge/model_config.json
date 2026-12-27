@@ -1,0 +1,101 @@
+{
+  "model_name": "BayesianRidge",
+  "model_slug": "bayesianridge",
+  "model_format": "joblib",
+  "model_file": "model.joblib",
+  "experiment_key": "all12_cleaned",
+  "experiment_title": "All 12 Cleaned",
+  "cleaned_outliers": true,
+  "outlier_rule": "BodyFat >= 2.0 and BMI <= 42.0",
+  "target_column": "BodyFat",
+  "feature_columns": [
+    "Age",
+    "Chest",
+    "Abdomen",
+    "Hip",
+    "Thigh",
+    "Biceps",
+    "Forearm",
+    "Wrist",
+    "BMI",
+    "WHtR",
+    "Navy_BF",
+    "Lean_Index"
+  ],
+  "n_train_rows": 249,
+  "supports_return_std": true,
+  "cv_metrics": {
+    "mae_mean": 3.4983,
+    "mae_sd": 0.3932,
+    "rmse_mean": 4.2336,
+    "rmse_sd": 0.4204,
+    "r2_mean": 0.724,
+    "train_rmse": 4.076,
+    "overfit_gap": 0.1576
+  },
+  "fallback_uncertainty_std": 4.2336,
+  "feature_stats": {
+    "Age": {
+      "min": 22.0,
+      "median": 43.0,
+      "max": 81.0
+    },
+    "Chest": {
+      "min": 83.4,
+      "median": 99.7,
+      "max": 128.3
+    },
+    "Abdomen": {
+      "min": 70.4,
+      "median": 91.0,
+      "max": 126.2
+    },
+    "Hip": {
+      "min": 85.3,
+      "median": 99.3,
+      "max": 125.6
+    },
+    "Thigh": {
+      "min": 49.3,
+      "median": 59.0,
+      "max": 74.4
+    },
+    "Biceps": {
+      "min": 25.3,
+      "median": 32.1,
+      "max": 39.1
+    },
+    "Forearm": {
+      "min": 21.0,
+      "median": 28.7,
+      "max": 34.9
+    },
+    "Wrist": {
+      "min": 15.8,
+      "median": 18.3,
+      "max": 21.4
+    },
+    "BMI": {
+      "min": 19.04,
+      "median": 25.11,
+      "max": 39.08
+    },
+    "WHtR": {
+      "min": 0.3967,
+      "median": 0.5144,
+      "max": 0.7511
+    },
+    "Navy_BF": {
+      "min": 14.769,
+      "median": 27.836,
+      "max": 46.001
+    },
+    "Lean_Index": {
+      "min": 0.7265,
+      "median": 0.927,
+      "max": 1.1449
+    }
+  },
+  "dataset_scope_note": "Trained on adult male anthropometric dataset (age 22-81)",
+  "exported_at": "2026-12-23T05:54:53.144434+00:00"
+}
