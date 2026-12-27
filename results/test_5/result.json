@@ -1,0 +1,13 @@
+{
+  "status": "error",
+  "mode": "standing_straight",
+  "error": {
+    "code": "IMAGE_LOAD_ERROR",
+    "message": "ไม่พบไฟล์ภาพ: IMG_4659"
+  },
+  "warnings": [],
+  "features": null,
+  "quality_checks": null,
+  "raw_measurements": null,
+  "debug_files": null
+}

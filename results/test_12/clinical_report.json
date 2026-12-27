@@ -1,0 +1,93 @@
+{
+  "status": "success",
+  "model_info": {
+    "model_name": "BayesianRidge",
+    "experiment_key": "vision4_cleaned",
+    "feature_columns": [
+      "Age",
+      "BMI",
+      "Abdomen",
+      "WHtR"
+    ],
+    "uncertainty_source": "native_return_std",
+    "cv_rmse": 4.3825,
+    "dataset_scope_note": "Trained on adult male anthropometric dataset (age 22-81)"
+  },
+  "clinical_report": {
+    "inputs": {
+      "sex": "male",
+      "age": 18.0,
+      "height_cm": 172.0,
+      "weight_kg": 109.99,
+      "abdomen_cm": 126.89,
+      "whtr": 0.7377
+    },
+    "body_composition": {
+      "body_fat_pct": 44.67,
+      "body_fat_std_pct": 4.6,
+      "body_fat_range_68_pct": [
+        40.06,
+        49.27
+      ],
+      "bmi_kg_m2": 37.18,
+      "fat_mass_kg": 49.13,
+      "fat_mass_std_kg": 5.06,
+      "ffm_kg": 60.86,
+      "fmi_kg_m2": 16.61,
+      "ffmi_kg_m2": 20.57
+    },
+    "classifications": {
+      "gallagher_body_fat": {
+        "reference": "asian",
+        "sex": "male",
+        "age_band": "20-39",
+        "cutoffs_pct": {
+          "low_lt": 13.0,
+          "healthy_lt": 23.0,
+          "overfat_lt": 28.0
+        },
+        "category": "Obese",
+        "category_th": "ภาวะอ้วน / ไขมันสะสมสูง (Obese)"
+      },
+      "kelly_fmi": {
+        "reference": "Kelly et al. (2009) NHANES DXA",
+        "sex": "male",
+        "fmi_kg_m2": 16.61,
+        "category": "Obese Class III",
+        "category_th": "อ้วนระดับ 3 (Obese Class III)"
+      },
+      "central_obesity": {
+        "abdomen_cm": 126.89,
+        "abdomen_cutoff_asian_cm": 90.0,
+        "abdomen_risk": "High Risk",
+        "abdomen_risk_th": "ความเสี่ยงสูง (≥ 90 ซม.)",
+        "whtr": 0.7377,
+        "whtr_risk": "High Risk",
+        "whtr_risk_th": "ความเสี่ยงสูง (≥ 0.60)",
+        "overall_risk": "High Central Obesity Risk",
+        "overall_risk_th": "มีความเสี่ยงภาวะอ้วนลงพุงสูง"
+      }
+    },
+    "uncertainty_borderline": {
+      "is_borderline": false,
+      "lower_bf_pct": 40.06,
+      "upper_bf_pct": 49.27,
+      "overlapping_categories": [
+        "Obese"
+      ],
+      "explanation_th": "ค่าประเมินและช่วงความไม่แน่นอน (40.06%–49.27%) อยู่ในระดับ ภาวะอ้วน / ไขมันสะสมสูง (Obese) อย่างชัดเจน",
+      "explanation_en": "Estimated range (40.06%–49.27%) falls consistently within the 'Obese' category."
+    },
+    "warnings": [
+      "ข้อมืออยู่ต่ำกว่าระดับไหล่ในภาพด้านข้าง",
+      "ค่า Age=18 อยู่นอกช่วงข้อมูลเทรน (22–81) — ความแม่นยำอาจลดลง",
+      "ค่า Abdomen=126.9 อยู่นอกช่วงข้อมูลเทรน (70.4–126.2) — ความแม่นยำอาจลดลง",
+      "อายุ 18 ปี ต่ำกว่าช่วงมาตรฐาน Gallagher (20–79 ปี) — อ้างอิงกลุ่ม 20–39 ปีแทน"
+    ],
+    "medical_disclaimer": {
+      "th": "ผลลัพธ์นี้เป็นการคัดกรองและประเมินองค์ประกอบร่างกายเบื้องต้นด้วยปัญญาประดิษฐ์ ไม่ใช่การวินิจฉัยทางการแพทย์ กรุณาปรึกษาแพทย์หรือตรวจยืนยันด้วยวิธีมาตรฐาน (เช่น DXA/BIA) หากต้องการวางแผนการรักษาหรือดูแลสุขภาพเชิงลึก",
+      "en": "This report is an AI-based preliminary health screening and not a clinical medical diagnosis. Please consult a healthcare professional or confirm with reference methods (e.g., DXA/BIA) for clinical decision-making."
+    }
+  },
+  "vision_mode": "hands_on_head"
+}

@@ -1,0 +1,21 @@
+# Virtual environments (1.6 GB — เพื่อนสร้างเองด้วย pip install -r requirements.txt)
+.venv/
+venv/
+env/
+
+# Python caches & logs
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+catboost_info/
+
+# macOS / OS junk
+.DS_Store
+Thumbs.db
+
+# Exclude 2.7 GB archive in student/ (exceeds GitHub 100 MB file limit), EXCEPT final_data.csv
+student/*
+!student/Data/
+student/Data/*
+!student/Data/final_data.csv

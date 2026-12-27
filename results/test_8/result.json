@@ -1,0 +1,87 @@
+{
+  "status": "success",
+  "error": null,
+  "warnings": [],
+  "ml_table": {
+    "Age": 23,
+    "Chest": 101.33,
+    "Abdomen": 100.33,
+    "Hip": 98.18,
+    "Thigh": null,
+    "Biceps": 40.53,
+    "Forearm": 43.23,
+    "Wrist": 32.42,
+    "BMI": 23.66,
+    "WHtR": 0.5833,
+    "Navy_BF": 22.39,
+    "Lean_Index": 1.3053,
+    "_Neck_cm": 55.31
+  },
+  "features": {
+    "user_height_cm": 172.0,
+    "waist_to_height_front": 0.221761,
+    "waist_to_height_side": 0.145624,
+    "shoulder_to_height": 0.381229,
+    "hip_to_height": 0.20598,
+    "waist_depth_to_width_ratio": 0.656672,
+    "normalized_elliptical_area": 0.025363,
+    "v_taper_ratio": 1.8508,
+    "w_front_cm": 38.1429,
+    "w_side_cm": 25.0473,
+    "w_shoulder_cm": 65.5714,
+    "w_hip_cm": 35.4286,
+    "elliptical_area_cm2": 750.3516,
+    "elliptical_area_m2": 0.075035,
+    "abdominal_depth_score": null
+  },
+  "quality_checks": {
+    "hands_on_head_passed": true,
+    "hands_on_head_front": true,
+    "hands_on_head_side": true,
+    "hands_on_head_front_detail": "ข้อมือทั้งสองข้างอยู่สูงกว่าระดับไหล่ (ผ่าน)",
+    "hands_on_head_side_detail": "ข้อมือฝั่งที่มองเห็นอยู่สูงกว่าระดับไหล่ในภาพด้านข้าง (ผ่าน)",
+    "front_blur_score": 106.97,
+    "side_blur_score": 102.81,
+    "front_is_blurry": false,
+    "side_is_blurry": false
+  },
+  "raw_measurements": {
+    "front": {
+      "image_size_wh": [
+        1170,
+        2532
+      ],
+      "H_px": 1204.0,
+      "W_shoulder_px": 459.0,
+      "W_front_px": 267.0,
+      "W_hip_px": 248.0,
+      "y_shoulder": 980,
+      "y_waist": 1211,
+      "y_hip": 1336,
+      "cm_per_px": 0.142857
+    },
+    "side": {
+      "image_size_wh": [
+        1170,
+        2532
+      ],
+      "H_px": 1394.0,
+      "W_shoulder_px": 197.0,
+      "W_side_px": 203.0,
+      "W_hip_px": 217.0,
+      "y_shoulder": 852,
+      "y_waist": 1129,
+      "y_hip": 1278,
+      "cm_per_px": 0.123386
+    }
+  },
+  "debug_files": {
+    "front": "results/test_8/debug_front.jpg",
+    "side": "results/test_8/debug_side.jpg",
+    "combined": "results/test_8/debug_combined.jpg",
+    "mediapipe_front": "results/test_8/mediapipe_front.jpg",
+    "mediapipe_side": "results/test_8/mediapipe_side.jpg",
+    "mediapipe_combined": "results/test_8/mediapipe_combined.jpg"
+  },
+  "mode": "hands_on_head"
+}

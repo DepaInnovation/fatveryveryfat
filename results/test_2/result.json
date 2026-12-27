@@ -1,0 +1,73 @@
+{
+  "status": "success",
+  "mode": "standing_straight",
+  "error": null,
+  "warnings": [],
+  "features": {
+    "user_height_cm": null,
+    "waist_to_height_front": 0.212316,
+    "waist_to_height_side": 0.154305,
+    "shoulder_to_height": 0.247243,
+    "hip_to_height": 0.221507,
+    "waist_depth_to_width_ratio": 0.726771,
+    "normalized_elliptical_area": 0.025731,
+    "v_taper_ratio": 1.1162,
+    "w_front_cm": null,
+    "w_side_cm": null,
+    "w_shoulder_cm": null,
+    "w_hip_cm": null,
+    "elliptical_area_cm2": null,
+    "elliptical_area_m2": null,
+    "abdominal_depth_score": 0.604122
+  },
+  "quality_checks": {
+    "standing_straight_passed": true,
+    "standing_straight_front": true,
+    "standing_straight_side": true,
+    "standing_straight_front_detail": "ยืนตรงแขนแนบลำตัวทั้งสองข้างในภาพหน้าตรง (ผ่าน)",
+    "standing_straight_side_detail": "ยืนตรงแขนแนบลำตัวในภาพด้านข้าง (ผ่าน)",
+    "front_blur_score": 362.98,
+    "side_blur_score": 261.53,
+    "front_is_blurry": false,
+    "side_is_blurry": false
+  },
+  "raw_measurements": {
+    "front": {
+      "image_size_wh": [
+        1108,
+        1477
+      ],
+      "H_px": 1088.0,
+      "W_shoulder_px": 269.0,
+      "W_front_px": 231.0,
+      "W_hip_px": 241.0,
+      "y_shoulder": 607,
+      "y_waist": 820,
+      "y_hip": 934,
+      "cm_per_px": null
+    },
+    "side": {
+      "image_size_wh": [
+        1108,
+        1477
+      ],
+      "H_px": 1173.0,
+      "W_shoulder_px": 127.0,
+      "W_side_px": 181.0,
+      "W_hip_px": 182.0,
+      "y_shoulder": 541,
+      "y_waist": 768,
+      "y_hip": 891,
+      "cm_per_px": null
+    }
+  },
+  "debug_files": {
+    "front": "results/test_2/debug_front.jpg",
+    "side": "results/test_2/debug_side.jpg",
+    "combined": "results/test_2/debug_combined.jpg",
+    "mediapipe_front": "results/test_2/mediapipe_front.jpg",
+    "mediapipe_side": "results/test_2/mediapipe_side.jpg",
+    "mediapipe_combined": "results/test_2/mediapipe_combined.jpg",
+    "depth_map": "results/test_2/depth_map.jpg"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "status": "error",
+  "error": {
+    "code": "POSE_NOT_DETECTED",
+    "message": "ตำแหน่งไหล่ (y=1750) และสะโพก (y=1317) ในภาพมุม side ผิดปกติ"
+  },
+  "warnings": [],
+  "features": null,
+  "quality_checks": null,
+  "raw_measurements": null,
+  "debug_files": null,
+  "mode": "hands_on_head"
+}

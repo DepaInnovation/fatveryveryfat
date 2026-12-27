@@ -1,0 +1,87 @@
+{
+  "status": "success",
+  "mode": "standing_straight",
+  "error": null,
+  "warnings": [],
+  "ml_table": {
+    "Age": 23,
+    "Chest": 112.15,
+    "Abdomen": 104.46,
+    "Hip": 106.43,
+    "Thigh": 66.4,
+    "Biceps": 34.14,
+    "Forearm": 30.5,
+    "Wrist": 16.39,
+    "BMI": 23.66,
+    "WHtR": 0.6073,
+    "Navy_BF": 35.53,
+    "Lean_Index": 0.8362,
+    "_Neck_cm": 40.46
+  },
+  "features": {
+    "user_height_cm": 172.0,
+    "waist_to_height_front": 0.224094,
+    "waist_to_height_side": 0.159851,
+    "shoulder_to_height": 0.257793,
+    "hip_to_height": 0.230834,
+    "waist_depth_to_width_ratio": 0.713321,
+    "normalized_elliptical_area": 0.028134,
+    "v_taper_ratio": 1.1168,
+    "w_front_cm": 38.5442,
+    "w_side_cm": 27.4944,
+    "w_shoulder_cm": 44.3404,
+    "w_hip_cm": 39.7035,
+    "elliptical_area_cm2": 832.3268,
+    "elliptical_area_m2": 0.083233,
+    "abdominal_depth_score": null
+  },
+  "quality_checks": {
+    "standing_straight_passed": true,
+    "standing_straight_front": true,
+    "standing_straight_side": true,
+    "standing_straight_front_detail": "ยืนตรงแขนแนบลำตัวทั้งสองข้างในภาพหน้าตรง (ผ่าน)",
+    "standing_straight_side_detail": "ยืนตรงแขนแนบลำตัวในภาพด้านข้าง (ผ่าน)",
+    "front_blur_score": 142.78,
+    "side_blur_score": 124.45,
+    "front_is_blurry": false,
+    "side_is_blurry": false
+  },
+  "raw_measurements": {
+    "front": {
+      "image_size_wh": [
+        1170,
+        1564
+      ],
+      "H_px": 1187.0,
+      "W_shoulder_px": 306.0,
+      "W_front_px": 266.0,
+      "W_hip_px": 274.0,
+      "y_shoulder": 497,
+      "y_waist": 726,
+      "y_hip": 850,
+      "cm_per_px": 0.144903
+    },
+    "side": {
+      "image_size_wh": [
+        1169,
+        1544
+      ],
+      "H_px": 1345.0,
+      "W_shoulder_px": 165.0,
+      "W_side_px": 215.0,
+      "W_hip_px": 215.0,
+      "y_shoulder": 376,
+      "y_waist": 653,
+      "y_hip": 802,
+      "cm_per_px": 0.127881
+    }
+  },
+  "debug_files": {
+    "front": "results/test_7/debug_front.jpg",
+    "side": "results/test_7/debug_side.jpg",
+    "combined": "results/test_7/debug_combined.jpg",
+    "mediapipe_front": "results/test_7/mediapipe_front.jpg",
+    "mediapipe_side": "results/test_7/mediapipe_side.jpg",
+    "mediapipe_combined": "results/test_7/mediapipe_combined.jpg"
+  }
+}
