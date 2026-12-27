@@ -84,10 +84,10 @@ def run_all_tests() -> None:
     )
 
     # ------------------------------------------------------------------
-    # Case 4: Out-of-Range Warnings (อายุ 75 ปี > 59, BMI > 63.4, Abdomen > 166 ซม.)
+    # Case 4: Out-of-Range Warnings (อายุ 75 ปี > 59, BMI > 63.4, WHtR > 1.0349)
     # ------------------------------------------------------------------
     res_oor = predictor.predict_clinical_report(
-        age=75, weight_kg=200.0, height_cm=170.0, abdomen_cm=175.0,
+        age=75, weight_kg=200.0, height_cm=170.0, abdomen_cm=180.0,
         sex="female", gallagher_reference="asian",
     )
     _assert_math_consistency(res_oor, "Case 4: Out-of-Range")

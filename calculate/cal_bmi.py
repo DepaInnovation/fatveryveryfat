@@ -60,8 +60,11 @@ from process.stand import analyze_single_view_standing
 
 PostureMode = Literal["standing", "hands_on_head"]
 
-NHANES_ZERO_INPUT_DIR = PROJECT_ROOT / "benchmark_outputs" / "nhanes_dxa_models" / "zero_input"
-NHANES_PRECISION_DIR = PROJECT_ROOT / "benchmark_outputs" / "nhanes_dxa_models" / "precision"
+NHANES_UNIFIED_DIR = (
+    PROJECT_ROOT / "benchmark_outputs" / "exported_models" / "vision4_cleaned" / "bayesianridge"
+)
+NHANES_ZERO_INPUT_DIR = NHANES_UNIFIED_DIR
+NHANES_PRECISION_DIR = NHANES_UNIFIED_DIR
 
 SCREENING_DISCLAIMER = (
     "ใช้เพื่อการคัดกรองเบื้องต้นเท่านั้น ไม่ใช่การวินิจฉัยทางการแพทย์ (Screening Only)"
@@ -79,10 +82,15 @@ def _encode_sex(sex: SexType) -> float:
 
 
 def _load_nhanes_model(model_dir: Path) -> Tuple[Pipeline, Dict[str, Any]]:
-    cfg_path = model_dir / "model_config.json"
-    if not cfg_path.is_file():
+    cfg_path: Optional[Path] = None
+    for name in ("model_config(new).json", "model_config.json"):
+        cand = model_dir / name
+        if cand.is_file():
+            cfg_path = cand
+            break
+    if cfg_path is None:
         raise FileNotFoundError(
-            f"ไม่พบโมเดล NHANES ที่ {cfg_path} (กรุณารัน train/train_bodyfat.py ก่อน)"
+            f"ไม่พบโมเดล NHANES ที่ {model_dir} (กรุณารัน train/train_bodyfat.py ก่อน)"
         )
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     pipe: Pipeline = joblib.load(model_dir / cfg["model_file"])
