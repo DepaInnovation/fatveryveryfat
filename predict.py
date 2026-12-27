@@ -1,17 +1,3 @@
-"""
-ไฟล์หลักสำหรับรันโมเดลทำนาย % Body Fat เปรียบเทียบ 2 โหมดพร้อมกัน
-==================================================================
-1. โหมดกรอกส่วนสูง–น้ำหนัก (Precision):
-   - ใช้โมเดล NHANES DXA `model(new).joblib` (Age, Sex, BMI จริง, Abdomen_cm, WHtR)
-   - คำนวณ Fat Mass (กก.), Lean Body Mass / FFM (กก.), FMI, FFMI และเกณฑ์คลินิกครบชุด
-2. โหมดไม่ใช้ส่วนสูง–น้ำหนัก (Zero-Input):
-   - ประเมิน BMI จากภาพด้วยระบบ Dual-Branch (`BMI_body` + `BMI_face` Late Fusion)
-   - ส่งเข้าโมเดล NHANES DXA `zero_input` (Age, Sex, BMI_fused, WHtR) พร้อมรวม Error Propagation
-
-บันทึกตารางเปรียบเทียบทั้ง 2 โหมดลง `results/test_N/prediction.txt`
-และ `results/test_N/clinical_report.json`
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,26 +14,16 @@ from calculate.cal_medic import (
 )
 from calculate.cal_bmi import predict_zero_input
 
-# ==========================================
-# 👇 แก้ตั้งค่าตรงนี้แล้วกด Run ได้เลย 👇
-# ==========================================
-# เลือกโฟลเดอร์ผลวัดรูป:
-#   "auto" -> ดึงจาก results/test_N ล่าสุดอัตโนมัติ
-#   หรือระบุเอง เช่น "results/test_12"
 INPUT_TEST_DIR = "auto"
 
-# เพศและเกณฑ์อ้างอิง Gallagher (2000):
-USER_SEX: SexType = "male"                  # "male" หรือ "female"
-GALLAGHER_REF: GallagherRefType = "asian"   # "asian" (เกณฑ์เอเชีย) หรือ "standard" (เกณฑ์สากล)
+USER_SEX: SexType = "male"
+GALLAGHER_REF: GallagherRefType = "asian"
 
-# โฟลเดอร์โมเดล Precision ที่จะใช้ (None = ใช้ model(new).joblib อัตโนมัติ)
 MODEL_DIR: Optional[str] = None
 RESULTS_BASE_DIR = "results"
-# ==========================================
 
 
 def find_latest_test_dir(results_dir: Path) -> Path:
-    """Find the highest-numbered `results/test_N` containing `result.json`."""
     if not results_dir.is_dir():
         raise FileNotFoundError(f"ไม่พบโฟลเดอร์ผลลัพธ์: {results_dir}")
 
@@ -67,7 +43,6 @@ def find_latest_test_dir(results_dir: Path) -> Path:
 
 
 def _recover_weight_kg(vision_result: Dict[str, Any]) -> Optional[float]:
-    """Recover weight_kg from BMI and user_height_cm stored in result.json."""
     ml_table = vision_result.get("ml_table") or {}
     features = vision_result.get("features") or {}
     bmi = ml_table.get("BMI")
@@ -81,7 +56,6 @@ def _recover_image_paths(
     vision_result: Dict[str, Any],
     test_dir: Path,
 ) -> Tuple[Optional[str], Optional[str]]:
-    """Recover front & side image paths from result.json or fallback to result.txt."""
     input_images = vision_result.get("input_images") or {}
     front = input_images.get("front")
     side = input_images.get("side")
@@ -112,7 +86,6 @@ def _format_comparison_report(
     zero_res: Optional[Dict[str, Any]],
     test_dir: Path,
 ) -> str:
-    """Format side-by-side comparison table + detailed reports for both modes."""
     lines: List[str] = [
         "=" * 84,
         "   EvalFat AI — ตารางเปรียบเทียบผลทำนาย 2 โหมด (ใช้ สส./นน. vs ไม่ใช้ สส./นน.)",
@@ -179,7 +152,6 @@ def _format_comparison_report(
         lines.append(f"{label:<28} | {v_p:<25} | {v_z:<25}")
     lines.append("-" * 84)
 
-    # Difference summary when both succeeded
     if (
         precision_res
         and precision_res.get("status") == "success"
@@ -203,12 +175,10 @@ def _format_comparison_report(
 
     lines.append("=" * 84)
 
-    # Detailed section: Mode 1 (Precision)
     if precision_res and precision_res.get("status") == "success":
         lines.append("\n[รายละเอียดโหมดที่ 1: ใช้ส่วนสูง–น้ำหนัก (Precision)]")
         lines.append(format_clinical_report_txt(precision_res))
 
-    # Detailed section: Mode 2 (Zero-Input)
     if zero_res and zero_res.get("status") == "success":
         pred_z = zero_res["prediction"]
         bmi_z = zero_res["bmi_estimation"]
@@ -261,9 +231,6 @@ def main() -> None:
         print("[ERROR] ไม่พบค่าอายุ (Age) ใน result.json กรุณากรอก USER_AGE ใน detect.py แล้วรันใหม่")
         return
 
-    # ------------------------------------------------------------------
-    # โหมดที่ 1: ใช้ส่วนสูง + น้ำหนัก (Precision)
-    # ------------------------------------------------------------------
     precision_res: Optional[Dict[str, Any]] = None
     weight_kg = _recover_weight_kg(vision_result)
     if weight_kg is not None:
@@ -276,9 +243,6 @@ def main() -> None:
             model_dir=model_dir_path if model_dir_path.is_dir() else None,
         )
 
-    # ------------------------------------------------------------------
-    # โหมดที่ 2: ไม่ใช้ส่วนสูง + น้ำหนัก (Zero-Input)
-    # ------------------------------------------------------------------
     zero_res: Optional[Dict[str, Any]] = None
     front_img, side_img = _recover_image_paths(vision_result, test_dir)
     if front_img and side_img and Path(front_img).is_file() and Path(side_img).is_file():
@@ -288,7 +252,7 @@ def main() -> None:
             side_image_path=side_img,
             age=float(age_val),
             sex=USER_SEX,
-            posture_mode=posture_mode,  # type: ignore[arg-type]
+            posture_mode=posture_mode,
             gallagher_reference=GALLAGHER_REF,
         )
     else:
@@ -300,9 +264,6 @@ def main() -> None:
             },
         }
 
-    # ------------------------------------------------------------------
-    # สรุปและบันทึกผลเทียบ 2 โหมด
-    # ------------------------------------------------------------------
     comparison_summary: Dict[str, Any] = {}
     if (
         precision_res

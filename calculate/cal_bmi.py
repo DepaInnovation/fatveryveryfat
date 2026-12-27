@@ -1,26 +1,3 @@
-"""
-EvalFat AI — Phase 3: Two-Mode Core Prediction Engine (`Zero-Input` & `Precision`)
-==================================================================================
-
-รวมระบบทำนายองค์ประกอบร่างกาย 2 โหมดเข้ากับโมเดล NHANES Whole-Body DXA (`BayesianRidge`):
-
-1. `predict_zero_input(front_image_path, side_image_path, age, sex, ...)`:
-   - ไม่ต้องกรอกน้ำหนักและส่วนสูง
-   - รัน Dual-Branch BMI (`BMI_body` + `BMI_face` -> `BMI_fused ± bmi_std`) + `WHtR` ไร้หน่วย
-   - ส่ง `(Age, Sex, BMI_fused, WHtR)` เข้า NHANES `BayesianRidge (zero_input)`
-   - คำนวณ Error Propagation รวมความคลาดเคลื่อนของ BMI เข้าไปใน `± std` ของ `% Body Fat`
-
-2. `predict_precision(front_image_path, side_image_path, age, sex, height_cm, weight_kg, ...)`:
-   - คำนวณ BMI จริงจากสูตร `weight_kg / ((height_cm / 100) ** 2)` (ห้ามเฉลี่ยกับ `BMI_face` เด็ดขาด)
-   - รัน `BMI_face` เบื้องหลังเพื่อแจ้งเตือนเฉพาะกรณีค่าต่างกันเกิน `6.0 kg/m²` (กันพิมพ์ผิด)
-   - ใช้ส่วนสูงจริงแปลงรอบเอวเป็น `Abdomen_cm` และ `WHtR` แล้วส่งเข้า NHANES `BayesianRidge (precision)`
-   - คืนค่า `% Body Fat ± std`, `Fat Mass (kg)`, `Lean Body Mass (kg)`, `FMI`, `FFMI` และเกณฑ์ความเสี่ยงคลินิก
-
-Usage (Smoke Test):
--------------------
-.venv/bin/python calculate/cal_bmi.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -142,9 +119,6 @@ def _check_feature_bounds(feature_dict: Dict[str, float], cfg: Dict[str, Any]) -
     return warnings
 
 
-# ---------------------------------------------------------------------------
-# Mode 1: Zero-Input Prediction (Photos + Age + Sex Only)
-# ---------------------------------------------------------------------------
 def predict_zero_input(
     front_image_path: Union[str, Path],
     side_image_path: Union[str, Path],
@@ -155,7 +129,6 @@ def predict_zero_input(
     gallagher_reference: GallagherRefType = "asian",
     nhanes_model_dir: Path = NHANES_ZERO_INPUT_DIR,
 ) -> Dict[str, Any]:
-    """Predict % Body Fat ± std WITHOUT requiring user weight or height."""
     sex_num = _encode_sex(sex)
     is_female = sex_num == 0.0
 
@@ -163,7 +136,6 @@ def predict_zero_input(
         front_image_path, side_image_path, user_height_cm=None, posture_mode=posture_mode
     )
 
-    # 1. Dual-Branch BMI (BMI_body + BMI_face -> BMI_fused ± bmi_std)
     bmi_res = estimate_bmi_dual_branch(
         front_image_rgb=front_rgb,
         all_landmarks_px=front_res.all_landmarks_px,
@@ -187,7 +159,6 @@ def predict_zero_input(
     bmi_fused = float(bmi_res["bmi_fused"])
     bmi_std = float(bmi_res["bmi_std"])
 
-    # 2. Scale-invariant WHtR (pixel units cancel completely)
     whtr = float(
         ellipse_circumference_ramanujan(
             front_res.waist.width_ratio,
@@ -195,7 +166,6 @@ def predict_zero_input(
         )
     )
 
-    # 3. NHANES BayesianRidge (zero_input: ['Age', 'Sex', 'BMI', 'WHtR'])
     pipe, cfg = _load_nhanes_model(nhanes_model_dir)
     feat_dict = {"Age": float(age), "Sex": sex_num, "BMI": bmi_fused, "WHtR": whtr}
     cols: List[str] = list(cfg["features"])
@@ -203,14 +173,12 @@ def predict_zero_input(
 
     bf_pred, bf_model_std = _predict_bayesian_pipeline(pipe, X)
 
-    # 4. Exact first-order Gaussian Error Propagation from BMI uncertainty into % Body Fat ± std
     bmi_idx = cols.index("BMI")
     scaler_std_bmi = float(pipe.named_steps["scaler"].scale_[bmi_idx])
     coef_bmi = float(pipe.named_steps["model"].coef_[bmi_idx])
     d_bf_d_bmi = coef_bmi / max(scaler_std_bmi, 1e-8)
     bf_propagated_std = math.sqrt(bf_model_std ** 2 + (d_bf_d_bmi * bmi_std) ** 2)
 
-    # 5. Clinical Risk Classification (Gallagher + Borderline + WHtR)
     bf_cat, age_band, _, age_warn = classify_gallagher_bf(
         bf_pred, age=age, sex=sex, reference=gallagher_reference
     )
@@ -257,9 +225,6 @@ def predict_zero_input(
     }
 
 
-# ---------------------------------------------------------------------------
-# Mode 2: Precision Prediction (Photos + Age + Sex + Height + Weight)
-# ---------------------------------------------------------------------------
 def predict_precision(
     front_image_path: Union[str, Path],
     side_image_path: Union[str, Path],
@@ -272,11 +237,6 @@ def predict_precision(
     gallagher_reference: GallagherRefType = "asian",
     nhanes_model_dir: Path = NHANES_PRECISION_DIR,
 ) -> Dict[str, Any]:
-    """Predict % Body Fat ± std, Fat Mass (kg), and Lean Body Mass (kg) using true height & weight.
-
-    STRICT RULE: Never averages true BMI with BMI_face. `BMI_face` runs quietly in the
-    background ONLY to warn if `|BMI_true - BMI_face| > 6.0 kg/m²` (possible input typo).
-    """
     if height_cm <= 0 or weight_kg <= 0:
         raise ValueError("height_cm และ weight_kg ต้องมากกว่า 0")
 
@@ -287,13 +247,11 @@ def predict_precision(
         front_image_path, side_image_path, user_height_cm=float(height_cm), posture_mode=posture_mode
     )
 
-    # แปลงความกว้างเอวหน้า-ข้างเป็น ซม. จริงด้วย height_cm -> Abdomen_cm และ WHtR
     w_front_cm = pixels_to_cm(front_res.waist.width_px, front_res.height_px, float(height_cm))
     w_side_cm = pixels_to_cm(side_res.waist.width_px, side_res.height_px, float(height_cm))
     abdomen_cm = float(ellipse_circumference_ramanujan(w_front_cm, w_side_cm))
     whtr = abdomen_cm / float(height_cm)
 
-    # Background sanity check with BMI_face (NEVER fused with true BMI!)
     warnings: List[str] = []
     face_sanity: Dict[str, Any] = {"checked": False, "bmi_face": None, "diff_kg_m2": None, "typo_warning": False}
     face_est = FaceToBMIViTEstimator()
@@ -313,7 +271,6 @@ def predict_precision(
                     f"เกิน {FACE_BMI_SANITY_DIFF_THRESHOLD:.1f} kg/m² — กรุณาตรวจสอบว่าพิมพ์น้ำหนักหรือส่วนสูงผิดหรือไม่"
                 )
 
-    # NHANES BayesianRidge (precision: ['Age', 'Sex', 'BMI', 'Abdomen_cm', 'WHtR'])
     pipe, cfg = _load_nhanes_model(nhanes_model_dir)
     feat_dict = {
         "Age": float(age),
@@ -328,7 +285,6 @@ def predict_precision(
     bf_pred, bf_std = _predict_bayesian_pipeline(pipe, X)
     warnings.extend(_check_feature_bounds(feat_dict, cfg))
 
-    # Clinical interpretation (Fat Mass kg, Lean Body Mass / FFM kg, FMI, FFMI, Gallagher, Kelly, Central Obesity)
     clinical = build_clinical_interpretation(
         bf_pct=bf_pred,
         bf_std=bf_std,
@@ -370,9 +326,6 @@ def predict_precision(
     }
 
 
-# ---------------------------------------------------------------------------
-# Phase 3 Smoke Test (Both Modes on Real Photos)
-# ---------------------------------------------------------------------------
 if __name__ == "__main__":
     sample_front = PROJECT_ROOT / "Front-Side" / "D003-1.jpg"
     sample_side = PROJECT_ROOT / "Front-Side" / "D003-2.jpg"

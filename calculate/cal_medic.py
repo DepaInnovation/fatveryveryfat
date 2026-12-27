@@ -1,16 +1,3 @@
-"""
-EvalFat AI — Clinical Calculation, Interpretation & Model Inference (`calculate/calculate.py`)
-============================================================================================
-
-รวม 2 ส่วนหลักไว้ในไฟล์เดียว:
-1. Clinical Interpreter: แปลง `% Body Fat (± std)` เป็นหน่วยทางการแพทย์จริง
-   (`BMI`, `Fat Mass ± std`, `FFM`, `FMI`, `FFMI`), เทียบตาราง Gallagher (2000),
-   Kelly FMI (2009), Central Obesity (Abdomen / WHtR) และ Borderline Detection
-2. Production Inference: โหลดโมเดล `.joblib` / `.cbm` + `model_config.json`
-   (รองรับ `return_std=True` จาก Pipeline อย่างปลอดภัย), ตรวจสอบ out-of-range warnings
-   และเชื่อมต่อ End-to-End กับผลลัพธ์จาก `process/`
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,7 +15,7 @@ try:
 
     HAS_CATBOOST = True
 except ImportError:
-    CatBoostRegressor = None  # type: ignore[assignment,misc]
+    CatBoostRegressor = None
     HAS_CATBOOST = False
 
 SexType = Literal["male", "female"]
@@ -53,9 +40,6 @@ MEDICAL_DISCLAIMER_EN = (
     "for clinical decision-making."
 )
 
-# ---------------------------------------------------------------------------
-# 1. Clinical Reference Tables
-# ---------------------------------------------------------------------------
 GALLAGHER_THRESHOLDS: Dict[str, Dict[str, Dict[str, Tuple[float, float, float]]]] = {
     "male": {
         "standard": {
@@ -110,9 +94,6 @@ ABDOMEN_ASIAN_HIGH_RISK_CM: Dict[str, float] = {
 }
 
 
-# ---------------------------------------------------------------------------
-# 2. Clinical Classification Functions
-# ---------------------------------------------------------------------------
 def _resolve_gallagher_age_band(age: float) -> Tuple[str, Optional[str]]:
     if age < 20:
         return "20-39", f"อายุ {age:.0f} ปี ต่ำกว่าช่วงมาตรฐาน Gallagher (20–79 ปี) — อ้างอิงกลุ่ม 20–39 ปีแทน"
@@ -131,7 +112,6 @@ def classify_gallagher_bf(
     sex: SexType = "male",
     reference: GallagherRefType = "standard",
 ) -> Tuple[str, str, Tuple[float, float, float], Optional[str]]:
-    """Classify % Body Fat according to Gallagher et al. (2000) AJCN cutoffs."""
     sex_key = sex.lower()
     if sex_key not in GALLAGHER_THRESHOLDS:
         raise ValueError(f"Unsupported sex: '{sex}' (must be 'male' or 'female')")
@@ -154,7 +134,6 @@ def classify_gallagher_bf(
 
 
 def classify_kelly_fmi(fmi: float, sex: SexType = "male") -> str:
-    """Classify Fat Mass Index (kg/m²) according to Kelly et al. (2009) NHANES DXA."""
     sex_key = sex.lower()
     if sex_key not in KELLY_FMI_THRESHOLDS:
         raise ValueError(f"Unsupported sex: '{sex}' (must be 'male' or 'female')")
@@ -178,7 +157,6 @@ def classify_central_obesity(
     whtr: float,
     sex: SexType = "male",
 ) -> Dict[str, Any]:
-    """Evaluate Central Obesity risk from Asian Abdomen cutoff and WHtR."""
     sex_key = sex.lower()
     abd_cutoff = ABDOMEN_ASIAN_HIGH_RISK_CM.get(sex_key, 90.0)
     abd_high_risk = abdomen_cm >= abd_cutoff
@@ -230,7 +208,6 @@ def detect_borderline_gallagher(
     sex: SexType = "male",
     reference: GallagherRefType = "standard",
 ) -> Dict[str, Any]:
-    """Detect whether [bf_pct - bf_std, bf_pct + bf_std] crosses Gallagher category cutoffs."""
     lower_bf = float(max(2.0, min(70.0, bf_pct - bf_std)))
     upper_bf = float(max(2.0, min(70.0, bf_pct + bf_std)))
 
@@ -286,7 +263,6 @@ def build_clinical_interpretation(
     gallagher_reference: GallagherRefType = "asian",
     extra_warnings: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Convert predicted % Body Fat (± std) into full clinical metrics & risk tables."""
     if weight_kg <= 0 or height_cm <= 0:
         raise ValueError("weight_kg and height_cm must be positive numbers.")
 
@@ -364,11 +340,7 @@ def build_clinical_interpretation(
     }
 
 
-# ---------------------------------------------------------------------------
-# 3. Model Loading & End-to-End Clinical Inference
-# ---------------------------------------------------------------------------
 class EvalFatClinicalPredictor:
-    """Reusable predictor wrapping an exported model + `model_config.json` + clinical interpreter."""
 
     @staticmethod
     def _find_config_path(model_dir: Path) -> Optional[Path]:
@@ -418,7 +390,6 @@ class EvalFatClinicalPredictor:
         return joblib.load(self.model_path)
 
     def _predict_raw(self, X: np.ndarray) -> Tuple[float, float, str]:
-        """Safely predict `(bf_pct, bf_std, std_source)` supporting Pipeline `return_std=True`."""
         if self.model_format == "catboost_cbm":
             pred = float(np.asarray(self.model.predict(X)).reshape(-1)[0])
             return pred, self.fallback_std, "cv_rmse_fallback"
@@ -485,7 +456,6 @@ class EvalFatClinicalPredictor:
         gallagher_reference: GallagherRefType = "asian",
         extra_features: Optional[Dict[str, float]] = None,
     ) -> Dict[str, Any]:
-        """Predict % Body Fat (± std) and return the complete clinical report JSON dict."""
         if weight_kg <= 0 or height_cm <= 0:
             raise ValueError("weight_kg และ height_cm ต้องมากกว่า 0")
 
@@ -555,7 +525,6 @@ def predict_from_vision_output(
     gallagher_reference: GallagherRefType = "asian",
     model_dir: Optional[Union[str, Path]] = None,
 ) -> Dict[str, Any]:
-    """End-to-end bridge connecting `process/` vision output to clinical report JSON."""
     if vision_result.get("status") != "success":
         return {
             "status": "error",
@@ -608,7 +577,6 @@ def predict_from_vision_output(
 
 
 def format_clinical_report_txt(response: Dict[str, Any]) -> str:
-    """Format a `predict_clinical_report` response into an easy-to-read Thai text report."""
     if response.get("status") != "success":
         err = response.get("error") or {}
         return f"[ERROR] {err.get('code', 'ERROR')}: {err.get('message', '-')}\n"

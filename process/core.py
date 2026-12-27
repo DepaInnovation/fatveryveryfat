@@ -1,28 +1,3 @@
-"""
-EvalFat AI — Vision-Only Biometric Feature Extraction Pipeline
-==============================================================
-
-สกัดฟีเจอร์สัดส่วนร่างกายจากภาพถ่าย 2 มุม (หน้าตรงและด้านข้าง) โดยใช้
-MediaPipe Pose + Segmentation และรองรับการประมาณความลึกเสริมด้วย
-Depth Anything V2 (Hugging Face Transformers)
-
-Required Packages (pip install):
---------------------------------
-# Core dependencies (บังคับ)
-pip install numpy opencv-python pillow mediapipe
-
-# Optional dependencies (เฉพาะเมื่อเปิดใช้งาน use_depth_v2=True)
-pip install torch transformers
-
-Example CLI Usage:
-------------------
-python vision_pipeline.py \
-    --front path/to/front.jpg \
-    --side path/to/side.jpg \
-    --height 172.5 \
-    --debug-dir ./debug_outputs
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -38,18 +13,14 @@ import mediapipe as mp
 import numpy as np
 from PIL import Image, ImageOps
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
 DEFAULT_MIN_DETECTION_CONFIDENCE: float = 0.65
 DEFAULT_SEGMENTATION_THRESHOLD: float = 0.5
-DEFAULT_BLUR_THRESHOLD: float = 40.0  # Variance of Laplacian (lower = blurrier)
+DEFAULT_BLUR_THRESHOLD: float = 40.0
 DEFAULT_VISIBILITY_THRESHOLD: float = 0.5
 WAIST_RATIO_FROM_SHOULDER: float = 0.65
 DEPTH_V2_MODEL_ID: str = "depth-anything/Depth-Anything-V2-Small-hf"
 DEPTH_WAIST_BAND_HALF_PX: int = 10
 
-# MediaPipe Pose Landmark indices
 LM_MOUTH_LEFT = 9
 LM_MOUTH_RIGHT = 10
 LM_LEFT_SHOULDER = 11
@@ -63,15 +34,10 @@ LM_RIGHT_HIP = 24
 LM_LEFT_KNEE = 25
 LM_RIGHT_KNEE = 26
 
-# Lazy cache for Depth Anything V2 model/processor
 _DEPTH_MODEL_CACHE: Dict[str, Tuple[Any, Any, str]] = {}
 
 
-# ---------------------------------------------------------------------------
-# Custom Exceptions
-# ---------------------------------------------------------------------------
 class VisionPipelineError(Exception):
-    """Base exception for EvalFat AI vision pipeline errors."""
 
     def __init__(self, message: str, code: str = "PIPELINE_ERROR") -> None:
         super().__init__(message)
@@ -80,46 +46,37 @@ class VisionPipelineError(Exception):
 
 
 class ImageLoadError(VisionPipelineError):
-    """Raised when an input image cannot be found, opened, or decoded."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message, code="IMAGE_LOAD_ERROR")
 
 
 class ImageQualityError(VisionPipelineError):
-    """Raised when an input image is too blurry or invalid for measurement."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message, code="IMAGE_QUALITY_ERROR")
 
 
 class PoseNotDetectedError(VisionPipelineError):
-    """Raised when MediaPipe fails to detect a human body or key landmarks."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message, code="POSE_NOT_DETECTED")
 
 
 class SegmentationError(VisionPipelineError):
-    """Raised when the segmentation mask is missing or cannot be measured."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message, code="SEGMENTATION_ERROR")
 
 
 class DepthEstimationError(VisionPipelineError):
-    """Raised when Depth Anything V2 fails to load or run inference."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message, code="DEPTH_ESTIMATION_ERROR")
 
 
-# ---------------------------------------------------------------------------
-# Data Structures
-# ---------------------------------------------------------------------------
 @dataclass
 class HorizontalSpan:
-    """Silhouette measurement along a horizontal slice of the binary mask."""
 
     y: int
     x_left: int
@@ -131,7 +88,6 @@ class HorizontalSpan:
 
 @dataclass
 class ViewAnalysis:
-    """Complete MediaPipe pose + silhouette measurement result for one view."""
 
     view_name: str
     image_width: int
@@ -152,28 +108,13 @@ class ViewAnalysis:
     all_landmarks_px: List[Tuple[int, int, float]] = field(default_factory=list)
 
 
-# ---------------------------------------------------------------------------
-# 1. Input & Preprocessing
-# ---------------------------------------------------------------------------
 def load_image_with_exif(image_path: Union[str, Path]) -> np.ndarray:
-    """Load an image from disk, auto-correct EXIF orientation, and return RGB array.
-
-    Args:
-        image_path: Path to the image file.
-
-    Returns:
-        RGB image as uint8 NumPy array with shape (H, W, 3).
-
-    Raises:
-        ImageLoadError: If file does not exist or cannot be decoded.
-    """
     path = Path(image_path)
     if not path.is_file():
         raise ImageLoadError(f"ไม่พบไฟล์ภาพ: {path}")
 
     try:
         with Image.open(path) as img:
-            # แก้ไขการหมุนภาพอัตโนมัติตาม EXIF Orientation (ป้องกันภาพจากมือถือเอียง)
             img_oriented = ImageOps.exif_transpose(img)
             img_rgb = img_oriented.convert("RGB")
             array = np.asarray(img_rgb, dtype=np.uint8)
@@ -185,7 +126,6 @@ def load_image_with_exif(image_path: Union[str, Path]) -> np.ndarray:
             f"ขนาดหรือรูปแบบของภาพ '{path}' ไม่ถูกต้อง: shape={array.shape}"
         )
 
-    # ตัดขอบดำสนิท (Letterbox bars จากภาพแคปหน้าจอมือถือ) อัตโนมัติ เพื่อไม่ให้ MediaPipe สับสน
     non_black_rows = np.where(array.max(axis=(1, 2)) > 10)[0]
     non_black_cols = np.where(array.max(axis=(0, 2)) > 10)[0]
     if non_black_rows.size >= 64 and non_black_cols.size >= 64:
@@ -201,17 +141,7 @@ def assess_image_sharpness(
     image_rgb: np.ndarray,
     blur_threshold: float = DEFAULT_BLUR_THRESHOLD,
 ) -> Tuple[float, bool]:
-    """Estimate image sharpness using the Variance of Laplacian method.
-
-    Args:
-        image_rgb: Input RGB image.
-        blur_threshold: Minimum variance considered sharp.
-
-    Returns:
-        Tuple of (blur_score, is_blurry).
-    """
     gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
-    # Resize large images to a consistent width for scale-invariant blur scoring
     h, w = gray.shape
     if w > 800:
         scale = 800.0 / w
@@ -221,25 +151,10 @@ def assess_image_sharpness(
     return score, score < blur_threshold
 
 
-# ---------------------------------------------------------------------------
-# 2. Pose & Body Segmentation (MediaPipe)
-# ---------------------------------------------------------------------------
 def clean_segmentation_mask(
     raw_mask: Optional[np.ndarray],
     threshold: float = DEFAULT_SEGMENTATION_THRESHOLD,
 ) -> np.ndarray:
-    """Convert MediaPipe probability mask to a clean binary mask (largest component).
-
-    Args:
-        raw_mask: Float segmentation mask from MediaPipe with values in [0, 1].
-        threshold: Foreground probability cutoff.
-
-    Returns:
-        Binary uint8 mask with values in {0, 1}.
-
-    Raises:
-        SegmentationError: If mask is missing or contains no foreground pixels.
-    """
     if raw_mask is None:
         raise SegmentationError("ไม่พบ segmentation_mask จาก MediaPipe")
 
@@ -247,12 +162,10 @@ def clean_segmentation_mask(
     if int(binary.sum()) == 0:
         raise SegmentationError("segmentation_mask ว่างเปล่า (ไม่พบพื้นที่ตัวบุคคล)")
 
-    # เก็บเฉพาะ Connected Component ที่มีพื้นที่ใหญ่ที่สุด เพื่อลดจุดรบกวนจากพื้นหลัง
     num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
     if num_labels <= 1:
         raise SegmentationError("ไม่สามารถแยกโครงร่างตัวบุคคลออกจากพื้นหลังได้")
 
-    # label 0 คือ background; หา label ที่มี area สูงสุดใน foreground (1..num_labels-1)
     largest_label = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
     cleaned = (labels == largest_label).astype(np.uint8)
     return cleaned
@@ -264,7 +177,6 @@ def _get_landmark_y(
     image_height: int,
     visibility_threshold: float = DEFAULT_VISIBILITY_THRESHOLD,
 ) -> int:
-    """Compute pixel Y coordinate from a pair of symmetric landmarks (left, right)."""
     ys: List[float] = []
     weights: List[float] = []
 
@@ -275,7 +187,6 @@ def _get_landmark_y(
             ys.append(float(lm.y) * image_height)
             weights.append(vis)
 
-    # Fallback: หาก visibility ต่ำทั้งคู่ ให้ใช้ค่าเฉลี่ยของทั้งสองจุด
     if not ys:
         ys = [float(landmarks[idx].y) * image_height for idx in indices]
         y_val = float(np.mean(ys))
@@ -290,18 +201,6 @@ def check_hands_on_head(
     view_name: str,
     visibility_threshold: float = DEFAULT_VISIBILITY_THRESHOLD,
 ) -> Tuple[bool, str]:
-    """Verify that wrists (15, 16) are positioned higher than shoulders (11, 12).
-
-    Note: In image coordinates, Y increases downward, so "higher" means smaller Y.
-
-    Args:
-        landmarks: MediaPipe pose_landmarks.landmark list.
-        view_name: "front" or "side".
-        visibility_threshold: Minimum landmark visibility to enforce in side view.
-
-    Returns:
-        Tuple of (passed, detail_message).
-    """
     l_sh, r_sh = landmarks[LM_LEFT_SHOULDER], landmarks[LM_RIGHT_SHOULDER]
     l_wr, r_wr = landmarks[LM_LEFT_WRIST], landmarks[LM_RIGHT_WRIST]
 
@@ -318,7 +217,6 @@ def check_hands_on_head(
             missing.append("ข้อมือขวา")
         return False, f"ตรวจพบ {'และ'.join(missing)} อยู่ต่ำกว่าระดับไหล่ในภาพหน้าตรง"
 
-    # สำหรับภาพด้านข้าง แขนอีกข้างอาจถูกบัง จึงตรวจสอบเฉพาะข้างที่มองเห็นชัดเจน
     checks: List[Tuple[str, bool]] = []
     if l_wr.visibility >= visibility_threshold and l_sh.visibility >= visibility_threshold:
         checks.append(("ข้อมือซ้าย", l_wr.y < l_sh.y))
@@ -326,7 +224,6 @@ def check_hands_on_head(
         checks.append(("ข้อมือขวา", r_wr.y < r_sh.y))
 
     if not checks:
-        # Fallback: เทียบค่าเฉลี่ยข้อมือกับค่าเฉลี่ยไหล่
         avg_wr_y = 0.5 * (l_wr.y + r_wr.y)
         avg_sh_y = 0.5 * (l_sh.y + r_sh.y)
         passed = bool(avg_wr_y < avg_sh_y)
@@ -351,24 +248,6 @@ def extract_silhouette_span(
     cm_per_px: Optional[float] = None,
     band_half_height: int = 2,
 ) -> HorizontalSpan:
-    """Measure leftmost-to-rightmost foreground pixel width of the mask at y_coord.
-
-    Uses a small vertical band (y ± band_half_height) and takes the median span to
-    stay robust against 1-pixel mask boundary jitter.
-
-    Args:
-        binary_mask: Clean binary mask of shape (H, W) with values in {0, 1}.
-        y_coord: Target Y row index in pixels.
-        height_px: Person silhouette height in pixels (for scale-invariant ratio).
-        cm_per_px: Optional calibration factor (cm per pixel) when height is provided.
-        band_half_height: Half-height of smoothing band in pixels.
-
-    Returns:
-        HorizontalSpan containing pixel bounds, width in px, height-normalized ratio, and optional cm.
-
-    Raises:
-        SegmentationError: If no foreground pixels exist at the target level.
-    """
     h, _ = binary_mask.shape
     y_min = max(0, y_coord - band_half_height)
     y_max = min(h - 1, y_coord + band_half_height)
@@ -407,7 +286,6 @@ def extract_silhouette_span(
     )
 
 
-# MediaPipe Tasks model URLs (fallback when mp.solutions is unavailable in mediapipe >= 0.10.21 / 1.x)
 _POSE_TASK_MODEL_URLS: Dict[int, Tuple[str, str]] = {
     0: (
         "pose_landmarker_lite.task",
@@ -425,7 +303,6 @@ _POSE_TASK_MODEL_URLS: Dict[int, Tuple[str, str]] = {
 
 
 def _ensure_pose_task_model(model_complexity: int = 2) -> Path:
-    """Download and cache the official MediaPipe PoseLandmarker .task model if needed."""
     filename, url = _POSE_TASK_MODEL_URLS.get(model_complexity, _POSE_TASK_MODEL_URLS[2])
     model_dir = Path(__file__).resolve().parent.parent / "models"
     model_dir.mkdir(parents=True, exist_ok=True)
@@ -436,7 +313,6 @@ def _ensure_pose_task_model(model_complexity: int = 2) -> Path:
 
 
 class _UnifiedPoseDetector:
-    """Wrapper supporting both legacy `mp.solutions.pose` and MediaPipe Tasks `PoseLandmarker`."""
 
     def __init__(
         self,
@@ -481,7 +357,6 @@ class _UnifiedPoseDetector:
             self._detector = None
 
     def detect(self, image_rgb: np.ndarray) -> Tuple[Optional[Any], Optional[np.ndarray]]:
-        """Return (landmarks_list, raw_segmentation_mask_2d) for an RGB image."""
         if self._use_solutions:
             res = self._detector.process(image_rgb)
             if res.pose_landmarks is None:
@@ -511,20 +386,6 @@ def analyze_single_view(
     segmentation_threshold: float = DEFAULT_SEGMENTATION_THRESHOLD,
     reject_blurry: bool = False,
 ) -> ViewAnalysis:
-    """Run MediaPipe Pose + Segmentation and extract silhouette measurements for one view.
-
-    Args:
-        image_rgb: EXIF-corrected RGB image array.
-        user_height_cm: Ground-truth user height in centimeters.
-        view_name: Identifier for the view ("front" or "side").
-        pose_detector: Initialized `mediapipe.solutions.pose.Pose` instance.
-        blur_threshold: Laplacian variance threshold for blur detection.
-        segmentation_threshold: Foreground cutoff for MediaPipe segmentation mask.
-        reject_blurry: If True, raises ImageQualityError when image is blurry.
-
-    Returns:
-        ViewAnalysis object containing all pixel & calibrated measurements.
-    """
     img_h, img_w = image_rgb.shape[:2]
 
     blur_score, is_blurry = assess_image_sharpness(image_rgb, blur_threshold=blur_threshold)
@@ -544,7 +405,6 @@ def analyze_single_view(
         threshold=segmentation_threshold,
     )
 
-    # ความสูงตัวคนจริงในภาพ (H_px) จากขอบบนสุดถึงล่างสุดของ Mask
     fg_rows = np.flatnonzero(binary_mask.any(axis=1))
     if fg_rows.size == 0:
         raise SegmentationError(f"ไม่สามารถวัดความสูงจาก Mask ในภาพมุม {view_name} ได้")
@@ -557,12 +417,10 @@ def analyze_single_view(
             f"สัดส่วนตัวบุคคลในภาพมุม {view_name} เล็กเกินไป (H_px={height_px:.1f})"
         )
 
-    # อัตราส่วนแปลงพิกเซลเป็นเซนติเมตร (หากระบุส่วนสูง): W_real_cm = (user_height_cm * W_px) / H_px
     cm_per_px: Optional[float] = (
         (user_height_cm / height_px) if user_height_cm is not None else None
     )
 
-    # Landmark-guided Y levels: ไหล่, สะโพก, และเอว (65% จากไหล่ลงมาหาสะโพก)
     y_shoulder = _get_landmark_y(landmarks, (LM_LEFT_SHOULDER, LM_RIGHT_SHOULDER), img_h)
     y_hip = _get_landmark_y(landmarks, (LM_LEFT_HIP, LM_RIGHT_HIP), img_h)
     if y_hip <= y_shoulder:
@@ -573,15 +431,12 @@ def analyze_single_view(
     y_waist = int(round(y_shoulder + WAIST_RATIO_FROM_SHOULDER * (y_hip - y_shoulder)))
     y_waist = int(np.clip(y_waist, 0, img_h - 1))
 
-    # วัดความกว้างจริงจากขอบซ้ายสุดถึงขวาสุดของ segmentation_mask
     shoulder_span = extract_silhouette_span(binary_mask, y_shoulder, height_px, cm_per_px)
     waist_span = extract_silhouette_span(binary_mask, y_waist, height_px, cm_per_px)
     hip_span = extract_silhouette_span(binary_mask, y_hip, height_px, cm_per_px)
 
-    # Hands on Head Check
     hands_ok, hands_detail = check_hands_on_head(landmarks, view_name=view_name)
 
-    # เก็บพิกัด Landmark สำคัญสำหรับ Debug Overlay
     key_indices = {
         "left_shoulder": LM_LEFT_SHOULDER,
         "right_shoulder": LM_RIGHT_SHOULDER,
@@ -627,45 +482,25 @@ def analyze_single_view(
     )
 
 
-# ---------------------------------------------------------------------------
-# 3. Scale Calibration & Biometric Formulas
-# ---------------------------------------------------------------------------
 def pixels_to_cm(width_px: float, height_px: float, user_height_cm: float) -> float:
-    """Convert pixel width to real-world centimeters using user height calibration.
-
-    Formula: W_real_cm = (user_height_cm * W_px) / H_px
-    """
     if height_px <= 0:
         raise ValueError("height_px must be positive.")
     return (user_height_cm * width_px) / height_px
 
 
 def compute_elliptical_area(w_front_cm: float, w_side_cm: float) -> Tuple[float, float]:
-    """Compute Elliptical Cylinder Cross-Sectional Area in cm² and m².
-
-    Formula: Area = (pi / 4) * W_front_cm * W_side_cm
-
-    Returns:
-        Tuple of (area_cm2, area_m2).
-    """
     area_cm2 = (math.pi / 4.0) * w_front_cm * w_side_cm
     area_m2 = area_cm2 / 10_000.0
     return area_cm2, area_m2
 
 
 def compute_v_taper_ratio(w_shoulder_px: float, w_hip_px: float) -> float:
-    """Compute V-Taper Ratio = W_shoulder_px / W_hip_px from the front image."""
     if w_hip_px <= 0:
         raise SegmentationError("ไม่สามารถคำนวณ V-Taper Ratio ได้เนื่องจาก W_hip_px เป็น 0")
     return w_shoulder_px / w_hip_px
 
 
 def ellipse_circumference_ramanujan(d1_cm: float, d2_cm: float) -> float:
-    """Estimate circumference (cm) of an elliptical cross-section from front & side diameters.
-
-    Uses Ramanujan's second approximation:
-        C ≈ pi * [3(a + b) - sqrt((3a + b)(a + 3b))], where a = d1/2, b = d2/2.
-    """
     a = max(0.0, d1_cm / 2.0)
     b = max(0.0, d2_cm / 2.0)
     if a == 0.0 and b == 0.0:
@@ -674,7 +509,6 @@ def ellipse_circumference_ramanujan(d1_cm: float, d2_cm: float) -> float:
 
 
 def _contiguous_runs_1d(row_mask: np.ndarray) -> List[Tuple[int, int]]:
-    """Return inclusive (start_x, end_x) tuples for all contiguous foreground runs."""
     xs = np.flatnonzero(row_mask > 0)
     if xs.size == 0:
         return []
@@ -692,11 +526,6 @@ def _measure_local_run_px(
     use_outer_radius_if_wider_than: Optional[float] = None,
     torso_center_x: Optional[int] = None,
 ) -> Optional[float]:
-    """Measure width (px) of the foreground run containing x_target at y_target.
-
-    If `use_outer_radius_if_wider_than` is set and the run is wider than that threshold
-    (e.g., upper arm merged with torso), falls back to `2 * |x_outer - x_target|`.
-    """
     h, _ = binary_mask.shape
     y_min = max(0, y_target - band_half_height)
     y_max = min(h - 1, y_target + band_half_height)
@@ -722,7 +551,6 @@ def _measure_local_run_px(
             and torso_center_x is not None
             and w_run > use_outer_radius_if_wider_than
         ):
-            # Limb merged with torso: mirror distance from limb centerline to outer edge
             if x_target < torso_center_x:
                 w_est = 2.0 * max(1.0, float(x_target - xl))
             else:
@@ -741,26 +569,9 @@ def compute_anthropometric_ml_table(
     user_weight_kg: Optional[float] = None,
     user_age: Optional[int] = None,
 ) -> Dict[str, Optional[float]]:
-    """Estimate the 12-column anthropometric ML feature table from 2-view analyses.
-
-    Columns (matching BodyFat dataset units):
-        - Age        : years (user input)
-        - Chest      : chest circumference (cm)
-        - Abdomen    : waist/abdomen circumference (cm)
-        - Hip        : hip circumference (cm)
-        - Thigh      : thigh circumference (cm)
-        - Biceps     : upper-arm circumference (cm)
-        - Forearm    : forearm circumference (cm)
-        - Wrist      : wrist circumference (cm)
-        - BMI        : weight_kg / (height_m ** 2)
-        - WHtR       : Abdomen / Height_cm
-        - Navy_BF    : 86.010 * log10(Abdomen - Neck) - 70.041 * log10(Height_cm) + 36.76
-        - Lean_Index : (Neck + Forearm + Wrist) / Abdomen
-    """
     f_pts = front_res.all_landmarks_px
     s_pts = side_res.all_landmarks_px
 
-    # Helper to convert pixel width in front/side view to cm (or None if height omitted)
     def _f_cm(w_px: Optional[float]) -> Optional[float]:
         if w_px is None or user_height_cm is None:
             return None
@@ -771,12 +582,10 @@ def compute_anthropometric_ml_table(
             return None
         return pixels_to_cm(w_px, side_res.height_px, user_height_cm)
 
-    # 1. Abdomen & Hip circumferences (from already-measured front & side spans)
     abdomen_cm: Optional[float] = None
     hip_cm: Optional[float] = None
     whtr: Optional[float] = None
 
-    # WHtR can even be estimated without height using normalized ratios!
     abdomen_ratio = ellipse_circumference_ramanujan(
         front_res.waist.width_ratio, side_res.waist.width_ratio
     )
@@ -793,7 +602,6 @@ def compute_anthropometric_ml_table(
         )
         whtr = abdomen_cm / user_height_cm
 
-    # 2. Chest circumference (25% down from shoulder to hip)
     chest_cm: Optional[float] = None
     if len(f_pts) > LM_RIGHT_KNEE and len(s_pts) > LM_RIGHT_KNEE and user_height_cm is not None:
         f_sh_cx = int(round(0.5 * (f_pts[LM_LEFT_SHOULDER][0] + f_pts[LM_RIGHT_SHOULDER][0])))
@@ -802,7 +610,6 @@ def compute_anthropometric_ml_table(
         s_y_chest = int(round(side_res.shoulder.y + 0.25 * (side_res.hip.y - side_res.shoulder.y)))
         f_cx_chest = int(round(f_sh_cx + 0.25 * (f_hip_cx - f_sh_cx)))
 
-        # Front chest width (clamped to shoulder width so sleeves/arms don't inflate chest)
         w_chest_f_px = _measure_local_run_px(front_res.binary_mask, f_cx_chest, f_y_chest)
         if w_chest_f_px is not None:
             w_chest_f_px = min(w_chest_f_px, front_res.shoulder.width_px)
@@ -820,7 +627,6 @@ def compute_anthropometric_ml_table(
                 _s_cm(w_chest_s_px) or 0.0,
             )
 
-    # 3. Neck circumference (narrowest horizontal slice between mouth and shoulder)
     neck_cm: Optional[float] = None
     if len(f_pts) > LM_RIGHT_SHOULDER and len(s_pts) > LM_RIGHT_SHOULDER and user_height_cm is not None:
         f_y_mouth = 0.5 * (f_pts[LM_MOUTH_LEFT][1] + f_pts[LM_MOUTH_RIGHT][1])
@@ -852,7 +658,6 @@ def compute_anthropometric_ml_table(
                 _s_cm(w_neck_s_px) or 0.0,
             )
 
-    # 4. Thigh circumference (30% from hip down to knee)
     thigh_cm: Optional[float] = None
     if len(f_pts) > LM_RIGHT_KNEE and len(s_pts) > LM_RIGHT_KNEE and user_height_cm is not None:
         f_thigh_ws: List[float] = []
@@ -863,7 +668,6 @@ def compute_anthropometric_ml_table(
                 tx = int(round(hx + 0.30 * (kx - hx)))
                 ty = int(round(hy + 0.30 * (ky - hy)))
                 tw = _measure_local_run_px(front_res.binary_mask, tx, ty)
-                # If both thighs touch (run spans across both legs), split in half
                 if tw is not None and tw > 0.16 * front_res.height_px:
                     tw = tw * 0.5
                 if tw is not None:
@@ -884,7 +688,6 @@ def compute_anthropometric_ml_table(
             w_thigh_s_cm = _s_cm(w_thigh_s_px) if w_thigh_s_px is not None else w_thigh_f_cm
             thigh_cm = ellipse_circumference_ramanujan(w_thigh_f_cm, w_thigh_s_cm or w_thigh_f_cm)
 
-    # 5. Biceps, Forearm, Wrist circumferences (circular cross-section C = pi * d)
     biceps_cm: Optional[float] = None
     forearm_cm: Optional[float] = None
     wrist_cm: Optional[float] = None
@@ -948,7 +751,6 @@ def compute_anthropometric_ml_table(
         if wrist_ws:
             wrist_cm = math.pi * (_f_cm(float(np.mean(wrist_ws))) or 0.0)
 
-    # 6. Derived Indexes: BMI, Navy_BF, Lean_Index
     bmi: Optional[float] = None
     if user_weight_kg is not None and user_height_cm is not None and user_height_cm > 0:
         bmi = float(user_weight_kg) / ((user_height_cm / 100.0) ** 2)
@@ -985,15 +787,11 @@ def compute_anthropometric_ml_table(
         "WHtR": _r(whtr, 4),
         "Navy_BF": _r(navy_bf, 2),
         "Lean_Index": _r(lean_index, 4),
-        "_Neck_cm": _r(neck_cm, 2),  # ใช้ประกอบการคำนวณ Navy_BF และ Lean_Index
+        "_Neck_cm": _r(neck_cm, 2),
     }
 
 
-# ---------------------------------------------------------------------------
-# 4. Optional Depth Estimation (Depth Anything V2)
-# ---------------------------------------------------------------------------
 def _load_depth_v2_model(model_id: str = DEPTH_V2_MODEL_ID) -> Tuple[Any, Any, str]:
-    """Lazily load and cache Depth Anything V2 processor and model."""
     if model_id in _DEPTH_MODEL_CACHE:
         return _DEPTH_MODEL_CACHE[model_id]
 
@@ -1034,7 +832,6 @@ def estimate_abdominal_depth_v2_with_map(
     band_half_px: int = DEPTH_WAIST_BAND_HALF_PX,
     model_id: str = DEPTH_V2_MODEL_ID,
 ) -> Tuple[float, np.ndarray]:
-    """Compute normalized abdominal depth score AND return the masked [0, 1] depth map."""
     processor, model, device = _load_depth_v2_model(model_id=model_id)
 
     try:
@@ -1072,10 +869,8 @@ def estimate_abdominal_depth_v2_with_map(
     if math.isclose(d_max, d_min, rel_tol=1e-7, abs_tol=1e-7):
         return 0.0, depth_norm
 
-    # Normalize เฉพาะบริเวณที่เป็นตัวคน (Mask == 1)
     depth_norm[person_mask] = (depth_map[person_mask] - d_min) / (d_max - d_min)
 
-    # ดึงค่าความนูนเฉลี่ยบริเวณแถบเอว (y_waist ± 10 px) ภายในตัวบุคคล
     y_start = max(0, y_waist - band_half_px)
     y_end = min(img_h, y_waist + band_half_px + 1)
 
@@ -1098,7 +893,6 @@ def estimate_abdominal_depth_v2(
     band_half_px: int = DEPTH_WAIST_BAND_HALF_PX,
     model_id: str = DEPTH_V2_MODEL_ID,
 ) -> float:
-    """Compute normalized abdominal protrusion score using Depth Anything V2."""
     score, _ = estimate_abdominal_depth_v2_with_map(
         image_rgb=image_rgb,
         binary_mask=binary_mask,
@@ -1119,7 +913,6 @@ def save_depth_map_overlay(
     output_dir: Union[str, Path],
     filename: str = "depth_map.jpg",
 ) -> str:
-    """Render and save a visual 3D Depth Map heatmap (Inferno) with waist band & score."""
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
 
@@ -1127,13 +920,11 @@ def save_depth_map_overlay(
     depth_u8 = np.clip(depth_norm * 255.0, 0, 255).astype(np.uint8)
     heatmap_bgr = cv2.applyColorMap(depth_u8, cv2.COLORMAP_INFERNO)
 
-    # Dim grayscale background so the colored 3D person depth stands out clearly
     gray_bg = cv2.cvtColor(cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2BGR)
     canvas = (gray_bg.astype(np.float32) * 0.35).astype(np.uint8)
     person_mask = binary_mask == 1
     canvas[person_mask] = heatmap_bgr[person_mask]
 
-    # Highlight waist band (y_waist ± band_half_px) across the person
     y_start = max(0, y_waist - band_half_px)
     y_end = min(img_h - 1, y_waist + band_half_px)
     xs = np.flatnonzero(binary_mask[y_waist] > 0)
@@ -1171,35 +962,19 @@ def save_depth_map_overlay(
     return str(out_file)
 
 
-# ---------------------------------------------------------------------------
-# 5. Debug Visualization
-# ---------------------------------------------------------------------------
 def render_debug_overlay(
     image_rgb: np.ndarray,
     analysis: ViewAnalysis,
     user_height_cm: float,
     title: Optional[str] = None,
 ) -> np.ndarray:
-    """Render a debug overlay showing segmentation mask, measurement lines, and cm labels.
-
-    Args:
-        image_rgb: Original EXIF-corrected RGB image.
-        analysis: ViewAnalysis produced by `analyze_single_view`.
-        user_height_cm: User height in cm (displayed on the vertical height bar).
-        title: Optional header text.
-
-    Returns:
-        Annotated BGR image (ready for `cv2.imwrite`).
-    """
     canvas = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2BGR)
     img_h, img_w = canvas.shape[:2]
 
-    # 1. Semi-transparent Segmentation Mask overlay (Cyan-Green tint)
     mask_color = np.zeros_like(canvas, dtype=np.uint8)
-    mask_color[analysis.binary_mask == 1] = (180, 220, 60)  # BGR
+    mask_color[analysis.binary_mask == 1] = (180, 220, 60)
     canvas = cv2.addWeighted(canvas, 0.72, mask_color, 0.28, 0)
 
-    # Dynamic scaling for fonts and line thickness based on image resolution
     scale_factor = max(0.5, min(1.4, img_w / 900.0))
     line_thick = max(2, int(round(3 * scale_factor)))
     font = cv2.FONT_HERSHEY_SIMPLEX
@@ -1236,9 +1011,8 @@ def render_debug_overlay(
             cv2.LINE_AA,
         )
 
-    # 2. Vertical Height Bar (H_px -> user_height_cm if provided)
     bar_x = max(20, int(0.05 * img_w))
-    height_color = (255, 200, 0)  # Cyan-Blue BGR
+    height_color = (255, 200, 0)
     cv2.line(canvas, (bar_x, analysis.y_top), (bar_x, analysis.y_bottom), height_color, line_thick)
     tick = max(8, int(12 * scale_factor))
     cv2.line(canvas, (bar_x - tick, analysis.y_top), (bar_x + tick, analysis.y_top), height_color, line_thick)
@@ -1249,11 +1023,10 @@ def render_debug_overlay(
         else f"H: {analysis.height_px:.0f} px"
     )
 
-    # 3. Horizontal Measurement Lines (clean lines only — labels go in bottom-left legend)
     measurements = [
-        ("Shoulder", analysis.shoulder, (255, 140, 0)),   # Blue-ish BGR
-        ("Waist", analysis.waist, (0, 60, 255)),        # Red-Orange BGR
-        ("Hip", analysis.hip, (200, 0, 200)),           # Magenta BGR
+        ("Shoulder", analysis.shoulder, (255, 140, 0)),
+        ("Waist", analysis.waist, (0, 60, 255)),
+        ("Hip", analysis.hip, (200, 0, 200)),
     ]
     legend_rows: List[Tuple[str, Tuple[int, int, int]]] = [
         (height_label, (140, 100, 0)),
@@ -1269,21 +1042,18 @@ def render_debug_overlay(
             text = f"{label}: {span.width_ratio:.3f}H ({span.width_px:.0f} px)"
         legend_rows.append((text, color))
 
-    # Draw Legend at bottom-right corner so measurement lines and height bar stay unobstructed
     row_step = int(38 * scale_factor)
     margin_right = 16
     bottom_y = img_h - int(18 * scale_factor)
     for idx, (text, bg_color) in enumerate(reversed(legend_rows)):
         _draw_label(text, margin_right, bottom_y - idx * row_step, bg_color, align_right=True)
 
-    # 4. Highlight Wrists & Shoulders for Hands-on-Head inspection
     for name, (lx, ly, vis) in analysis.key_landmarks_px.items():
         if vis < 0.3:
             continue
         dot_color = (0, 255, 0) if "wrist" in name else (0, 255, 255)
         cv2.circle(canvas, (lx, ly), max(5, int(7 * scale_factor)), dot_color, -1)
 
-    # 5. Header & Hands-on-Head Status Badge (top-right)
     header_text = title or f"EvalFat AI Debug | View: {analysis.view_name.upper()}"
     _draw_label(header_text, margin_right, int(34 * scale_factor), (40, 40, 40), align_right=True)
 
@@ -1305,20 +1075,6 @@ def save_debug_overlays(
     output_dir: Union[str, Path],
     prefix: str = "debug",
 ) -> Dict[str, str]:
-    """Save front, side, and combined side-by-side debug overlay images to disk.
-
-    Args:
-        front_rgb: EXIF-corrected front RGB image.
-        side_rgb: EXIF-corrected side RGB image.
-        front_analysis: ViewAnalysis for front image.
-        side_analysis: ViewAnalysis for side image.
-        user_height_cm: User height in centimeters.
-        output_dir: Directory where debug PNG/JPG files will be saved.
-        prefix: Filename prefix.
-
-    Returns:
-        Dictionary with saved file paths ("front", "side", "combined").
-    """
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
 
@@ -1336,7 +1092,6 @@ def save_debug_overlays(
     cv2.imwrite(str(front_file), front_overlay)
     cv2.imwrite(str(side_file), side_overlay)
 
-    # Combine side-by-side by matching heights
     target_h = min(front_overlay.shape[0], side_overlay.shape[0])
     f_resized = cv2.resize(
         front_overlay,
@@ -1367,7 +1122,6 @@ def save_debug_overlays(
     }
 
 
-# Standard MediaPipe 33-landmark Pose skeleton connections
 POSE_CONNECTIONS: Tuple[Tuple[int, int], ...] = (
     (0, 1), (1, 2), (2, 3), (3, 7),
     (0, 4), (4, 5), (5, 6), (6, 8),
@@ -1387,7 +1141,6 @@ def render_mediapipe_pose(
     title: Optional[str] = None,
     visibility_threshold: float = 0.3,
 ) -> np.ndarray:
-    """Render the MediaPipe 33-point Pose skeleton + joints on top of the person image."""
     canvas = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2BGR)
     img_h, img_w = canvas.shape[:2]
 
@@ -1397,7 +1150,6 @@ def render_mediapipe_pose(
 
     pts = analysis.all_landmarks_px
     if pts:
-        # Draw skeleton bones
         for start_idx, end_idx in POSE_CONNECTIONS:
             if start_idx < len(pts) and end_idx < len(pts):
                 x1, y1, v1 = pts[start_idx]
@@ -1405,14 +1157,13 @@ def render_mediapipe_pose(
                 if v1 >= visibility_threshold and v2 >= visibility_threshold:
                     cv2.line(canvas, (x1, y1), (x2, y2), (0, 230, 255), bone_thick, cv2.LINE_AA)
 
-        # Draw landmark joints
         for idx, (lx, ly, vis) in enumerate(pts):
             if vis < visibility_threshold:
                 continue
             if idx in (LM_LEFT_SHOULDER, LM_RIGHT_SHOULDER, LM_LEFT_HIP, LM_RIGHT_HIP):
-                color = (0, 80, 255)   # Orange-Red for key torso landmarks
+                color = (0, 80, 255)
             elif idx in (LM_LEFT_WRIST, LM_RIGHT_WRIST):
-                color = (0, 255, 0)    # Green for wrists
+                color = (0, 255, 0)
             else:
                 color = (255, 255, 255)
             cv2.circle(canvas, (lx, ly), joint_radius, color, -1, cv2.LINE_AA)
@@ -1439,7 +1190,6 @@ def save_mediapipe_overlays(
     side_analysis: ViewAnalysis,
     output_dir: Union[str, Path],
 ) -> Dict[str, str]:
-    """Save MediaPipe pose skeleton images (front, side, combined) to output_dir."""
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
 
@@ -1477,7 +1227,6 @@ def create_next_test_dir(
     base_dir: Union[str, Path] = "results",
     prefix: str = "test_",
 ) -> Path:
-    """Create and return the next sequentially numbered test folder (e.g. results/test_1, test_2)."""
     base = Path(base_dir)
     base.mkdir(parents=True, exist_ok=True)
 
@@ -1499,7 +1248,6 @@ def format_result_summary_txt(
     front_image_path: Union[str, Path] = "",
     side_image_path: Union[str, Path] = "",
 ) -> str:
-    """Format the pipeline result dict into a clean, human-readable Thai text report."""
     lines: List[str] = []
     sep = "=" * 62
     sub = "-" * 62
@@ -1534,7 +1282,6 @@ def format_result_summary_txt(
     raw = result.get("raw_measurements") or {}
     warnings = result.get("warnings") or []
 
-    # 1. คุณภาพภาพและท่าทาง
     lines.append("")
     lines.append("[1] การตรวจสอบท่าทางและคุณภาพภาพ")
     lines.append(sub)
@@ -1558,7 +1305,6 @@ def format_result_summary_txt(
         for w in warnings:
             lines.append(f"    * {w}")
 
-    # 2. สัดส่วนแบบอัตราส่วน (Scale-Invariant)
     lines.append("")
     lines.append("[2] สัดส่วนร่างกายแบบอัตราส่วน (ใช้เทรน ML ได้แม้ไม่ใส่ส่วนสูง)")
     lines.append(sub)
@@ -1579,7 +1325,6 @@ def format_result_summary_txt(
     v_note = "ไหล่กว้างกว่าสะโพก" if v_taper >= 1.0 else "สะโพกกว้างกว่าไหล่"
     lines.append(f"  สัดส่วน V-Taper (ไหล่/สะโพก)    : {v_taper:.4f}  ({v_note})")
 
-    # 3. สัดส่วนจริงหน่วยเซนติเมตร
     lines.append("")
     lines.append("[3] สัดส่วนจริง (หน่วยเซนติเมตร)")
     lines.append(sub)
@@ -1596,7 +1341,6 @@ def format_result_summary_txt(
     else:
         lines.append("  (ไม่ได้ระบุส่วนสูง — หากต้องการดูหน่วย ซม. ให้ใส่ค่า USER_HEIGHT_CM ใน detect.py)")
 
-    # 4. ความนูนหน้าท้อง 3 มิติ (Depth Anything V2)
     lines.append("")
     lines.append("[4] ความนูนหน้าท้อง 3 มิติ (Depth Anything V2)")
     lines.append(sub)
@@ -1609,7 +1353,6 @@ def format_result_summary_txt(
     else:
         lines.append("  (ปิดใช้งาน — เปิดได้โดยตั้ง USE_DEPTH_V2 = True ใน detect.py)")
 
-    # 5. ค่าดิบเป็นพิกเซล
     front_raw = raw.get("front") or {}
     side_raw = raw.get("side") or {}
     lines.append("")
@@ -1628,7 +1371,6 @@ def format_result_summary_txt(
         f"สะโพก {side_raw.get('W_hip_px', 0):.0f} px"
     )
 
-    # 6. ตารางฟีเจอร์ 12 คอลัมน์สำหรับโมเดล BodyFat ML
     ml_table = result.get("ml_table")
     if ml_table:
         lines.append("")
@@ -1659,9 +1401,6 @@ def format_result_summary_txt(
     return "\n".join(lines) + "\n"
 
 
-# ---------------------------------------------------------------------------
-# Main Pipeline Entry Point
-# ---------------------------------------------------------------------------
 def extract_body_features(
     front_image_path: Union[str, Path],
     side_image_path: Union[str, Path],
@@ -1678,25 +1417,6 @@ def extract_body_features(
     debug_prefix: str = "evalfat_debug",
     raise_on_error: bool = False,
 ) -> Dict[str, Any]:
-    """Run the full EvalFat AI Vision-Only feature extraction pipeline.
-
-    Args:
-        front_image_path: Path to the front-view body photo.
-        side_image_path: Path to the side-view body photo.
-        user_height_cm: Optional user height in cm. If None, computes scale-invariant
-            ratios (waist-to-height, normalized elliptical area, V-taper) without cm calibration.
-        use_depth_v2: If True, compute `abdominal_depth_score` via Depth Anything V2.
-        min_detection_confidence: MediaPipe Pose minimum detection confidence (default: 0.65).
-        model_complexity: MediaPipe Pose model complexity (0, 1, or 2).
-        blur_threshold: Laplacian variance threshold to flag blurry images.
-        reject_blurry: If True, abort with IMAGE_QUALITY_ERROR when an image is blurry.
-        debug_output_dir: Optional directory path to save debug overlay images.
-        debug_prefix: Filename prefix for saved debug overlays.
-        raise_on_error: If True, re-raise VisionPipelineError instead of returning an error dict.
-
-    Returns:
-        JSON-serializable dictionary ready for downstream ML models (Extra Trees / GPR).
-    """
     try:
         height_cm: Optional[float] = None
         if user_height_cm is not None:
@@ -1707,11 +1427,9 @@ def extract_body_features(
                 )
             height_cm = float(user_height_cm)
 
-        # 1. Load & EXIF-correct both images
         front_rgb = load_image_with_exif(front_image_path)
         side_rgb = load_image_with_exif(side_image_path)
 
-        # 2. MediaPipe Pose + Segmentation (supports both mp.solutions and mp.tasks)
         with _UnifiedPoseDetector(
             model_complexity=model_complexity,
             min_detection_confidence=min_detection_confidence,
@@ -1733,7 +1451,6 @@ def extract_body_features(
                 reject_blurry=reject_blurry,
             )
 
-        # 3. Scale-Invariant Ratios (คำนวณได้เสมอแม้ไม่ระบุส่วนสูง)
         waist_to_height_front = front_res.waist.width_ratio
         waist_to_height_side = side_res.waist.width_ratio
         shoulder_to_height = front_res.shoulder.width_ratio
@@ -1748,7 +1465,6 @@ def extract_body_features(
         )
         v_taper_ratio = compute_v_taper_ratio(front_res.shoulder.width_px, front_res.hip.width_px)
 
-        # Calibrated cm metrics (คำนวณเมื่อมีการระบุ user_height_cm)
         w_front_cm: Optional[float] = None
         w_side_cm: Optional[float] = None
         w_shoulder_cm: Optional[float] = None
@@ -1763,7 +1479,6 @@ def extract_body_features(
             w_hip_cm = pixels_to_cm(front_res.hip.width_px, front_res.height_px, height_cm)
             area_cm2, area_m2 = compute_elliptical_area(w_front_cm, w_side_cm)
 
-        # 4. Optional Depth Anything V2
         abdominal_depth_score: Optional[float] = None
         depth_norm_map: Optional[np.ndarray] = None
         if use_depth_v2:
@@ -1774,7 +1489,6 @@ def extract_body_features(
                 band_half_px=DEPTH_WAIST_BAND_HALF_PX,
             )
 
-        # Collect non-fatal warnings
         warnings: List[str] = []
         if not front_res.hands_on_head_passed:
             warnings.append(front_res.hands_on_head_detail)
@@ -1789,7 +1503,6 @@ def extract_body_features(
                 f"ภาพด้านข้างอาจไม่คมชัด (blur_score={side_res.blur_score:.1f} < {blur_threshold})"
             )
 
-        # 5. Optional Debug Overlay export
         debug_files: Optional[Dict[str, str]] = None
         if debug_output_dir is not None:
             debug_files = save_debug_overlays(
@@ -1825,10 +1538,8 @@ def extract_body_features(
             "error": None,
             "warnings": warnings,
             "ml_table": ml_table,
-            # ML-ready flat feature vector (Extra Trees / GPR)
             "features": {
                 "user_height_cm": round(height_cm, 4) if height_cm is not None else None,
-                # Scale-invariant features (ใช้งานได้เสมอแม้ไม่ระบุส่วนสูง)
                 "waist_to_height_front": round(waist_to_height_front, 6),
                 "waist_to_height_side": round(waist_to_height_side, 6),
                 "shoulder_to_height": round(shoulder_to_height, 6),
@@ -1836,7 +1547,6 @@ def extract_body_features(
                 "waist_depth_to_width_ratio": round(waist_depth_to_width_ratio, 6),
                 "normalized_elliptical_area": round(normalized_elliptical_area, 6),
                 "v_taper_ratio": round(v_taper_ratio, 4),
-                # Real-world cm features (มีค่าเมื่อระบุ user_height_cm)
                 "w_front_cm": round(w_front_cm, 4) if w_front_cm is not None else None,
                 "w_side_cm": round(w_side_cm, 4) if w_side_cm is not None else None,
                 "w_shoulder_cm": round(w_shoulder_cm, 4) if w_shoulder_cm is not None else None,
@@ -1929,9 +1639,6 @@ def extract_body_features(
         }
 
 
-# ---------------------------------------------------------------------------
-# CLI Interface
-# ---------------------------------------------------------------------------
 def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="EvalFat AI — Vision-Only Biometric Feature Extraction Pipeline"

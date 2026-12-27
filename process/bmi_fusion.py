@@ -1,20 +1,3 @@
-"""
-EvalFat AI — Phase 2: Dual-Branch Zero-Input BMI Estimator + Inverse-Variance Late Fusion
-=========================================================================================
-
-ท่อทำนายค่า BMI โดยไม่ต้องกรอกน้ำหนักและส่วนสูง ประกอบด้วย 2 สาย:
-  1. Branch 1 (BMI_body): สกัดอัตราส่วนไร้หน่วย (Scale-Invariant Ratios) จาก MediaPipe Pose
-     แล้วทำนายด้วยโมเดลที่เทรนบน VisualBMI (`benchmark_outputs/bmi_dual_branch/bmi_body/`)
-  2. Branch 2 (BMI_face): ตรวจจับและครอปใบหน้าอัตโนมัติ + Vision Transformer (`face-to-bmi-vit`)
-     จาก `models/face_to_bmi_vit.pth` (หากยังไม่มีไฟล์ Weight จะแจ้งตรงๆ โดยไม่สุ่มค่าหลอก)
-  3. Late Fusion (Bates & Granger, 1969):
-     w_body = (1 / MSE_body) / (1 / MSE_body + 1 / MSE_face), w_face = 1 - w_body
-     BMI_fused = w_body * BMI_body + w_face * BMI_face
-  4. Quality Gate & Fallback:
-     ตรวจ Landmark Confidence > 0.65 และการตรวจจับใบหน้า หากสายใดไม่ผ่านจะสลับใช้สายที่ผ่าน
-     ด้วยน้ำหนัก 1.0 อัตโนมัติพร้อมคำเตือน (ไม่แครช)
-"""
-
 from __future__ import annotations
 
 import json
@@ -64,9 +47,6 @@ BMI_BODY_FEATURE_COLUMNS: List[str] = [
 ]
 
 
-# ---------------------------------------------------------------------------
-# 1. Branch 1: Scale-Invariant Body Ratios -> BMI_body
-# ---------------------------------------------------------------------------
 def _dist2d(p1: Tuple[int, int, float], p2: Tuple[int, int, float]) -> float:
     return math.hypot(float(p1[0] - p2[0]), float(p1[1] - p2[1]))
 
@@ -80,10 +60,6 @@ def extract_scale_invariant_body_ratios(
     w_side_px: Optional[float] = None,
     mask_area_px: Optional[float] = None,
 ) -> Tuple[Dict[str, float], float]:
-    """Compute scale-invariant body ratios and mean torso landmark confidence.
-
-    All pixel units cancel out by normalizing against `height_px` (or `height_px ** 2`).
-    """
     if len(all_landmarks_px) <= LM_RIGHT_ANKLE or height_px <= 0:
         raise ValueError("Invalid landmarks list or non-positive height_px.")
 
@@ -132,7 +108,6 @@ def extract_scale_invariant_body_ratios(
         "right_leg_length_norm": r_leg,
         "body_area_proxy": area_proxy,
     }
-    # Additional dimensionless silhouette ratios (reported for transparency)
     if w_front_px is not None:
         ratios["waist_width_to_height"] = float(w_front_px) / height_px
     if w_side_px is not None:
@@ -144,7 +119,6 @@ def extract_scale_invariant_body_ratios(
 
 
 class BodyBMIEstimator:
-    """Loads the trained `BMI_body` model from `benchmark_outputs/bmi_dual_branch/bmi_body/`."""
 
     def __init__(self, model_dir: Union[str, Path] = DEFAULT_BMI_BODY_DIR) -> None:
         self.model_dir = Path(model_dir)
@@ -160,25 +134,16 @@ class BodyBMIEstimator:
         self.model = joblib.load(self.model_dir / self.config["model_file"])
 
     def predict(self, ratios: Dict[str, float]) -> Tuple[float, float]:
-        """Return `(bmi_body_pred, cv_rmse_std)`."""
         X = np.array([[float(ratios[c]) for c in self.feature_columns]], dtype=np.float64)
         pred = float(np.asarray(self.model.predict(X)).reshape(-1)[0])
         return pred, self.cv_rmse
 
 
-# ---------------------------------------------------------------------------
-# 2. Branch 2: Auto Face Crop + Vision Transformer (`face-to-bmi-vit`)
-# ---------------------------------------------------------------------------
 def detect_and_crop_face(
     image_rgb: np.ndarray,
     all_landmarks_px: Optional[List[Tuple[int, int, float]]] = None,
     padding_ratio: float = 0.35,
 ) -> Tuple[Optional[np.ndarray], bool, str]:
-    """Detect and crop the human face from a front-view RGB image.
-
-    Uses OpenCV Haar Cascade frontal face detector first; if unavailable or missed,
-    validates via MediaPipe facial landmarks (indices 0..10) requiring high visibility.
-    """
     img_h, img_w = image_rgb.shape[:2]
     gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
 
@@ -192,7 +157,6 @@ def detect_and_crop_face(
             minSize=(MIN_FACE_SIZE_PX, MIN_FACE_SIZE_PX),
         )
         if len(faces) > 0:
-            # เลือกกรอบใบหน้าที่ใหญ่ที่สุด
             x, y, w, h = max(faces, key=lambda b: int(b[2]) * int(b[3]))
             pad_x = int(round(w * padding_ratio))
             pad_y = int(round(h * padding_ratio))
@@ -203,7 +167,6 @@ def detect_and_crop_face(
             crop = np.ascontiguousarray(image_rgb[y0:y1, x0:x1])
             return crop, True, "opencv_haar_face"
 
-    # Fallback: MediaPipe facial landmarks (0..10) — ต้องมี visibility สูงจึงถือว่าเห็นใบหน้าชัด
     if all_landmarks_px and len(all_landmarks_px) >= 11:
         face_pts = all_landmarks_px[:11]
         vis_vals = [p[2] for p in face_pts]
@@ -229,18 +192,12 @@ def detect_and_crop_face(
 
 
 class FaceToBMIViTEstimator:
-    """Wrapper for `face-to-bmi-vit` (ViT-B/16 via `timm` + `torchvision`).
-
-    IMPORTANT: Never generates mock or random outputs. If pretrained weights are not
-    present at `weights_path`, `self.available` is False and `predict()` returns None
-    along with explicit instructions on how to obtain/place the weights.
-    """
 
     def __init__(
         self,
         weights_path: Union[str, Path] = DEFAULT_FACE_VIT_WEIGHTS,
         model_arch: str = "vit_base_patch16_224",
-        cv_mse: float = 12.25,  # default ~3.50² MAE/RMSE reference until calibrated on local validation
+        cv_mse: float = 12.25,
     ) -> None:
         self.weights_path = Path(weights_path)
         self.model_arch = model_arch
@@ -302,7 +259,6 @@ class FaceToBMIViTEstimator:
         front_image_rgb: np.ndarray,
         all_landmarks_px: Optional[List[Tuple[int, int, float]]] = None,
     ) -> Dict[str, Any]:
-        """Detect face, crop, and predict `BMI_face` (returns None honestly if unavailable)."""
         face_crop, face_ok, face_method = detect_and_crop_face(front_image_rgb, all_landmarks_px)
         if not face_ok or face_crop is None:
             return {
@@ -338,11 +294,7 @@ class FaceToBMIViTEstimator:
         }
 
 
-# ---------------------------------------------------------------------------
-# 3. Inverse-Variance Late Fusion (Bates & Granger, 1969) + Quality Gate
-# ---------------------------------------------------------------------------
 def compute_inverse_variance_weights(mse_body: float, mse_face: float) -> Tuple[float, float]:
-    """Compute optimal Inverse-Variance weights (Bates & Granger, 1969)."""
     if mse_body <= 0 or mse_face <= 0:
         raise ValueError("MSE values must be strictly positive.")
     inv_b = 1.0 / mse_body
@@ -365,13 +317,11 @@ def estimate_bmi_dual_branch(
     face_estimator: Optional[FaceToBMIViTEstimator] = None,
     mse_face_override: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Run Branch 1 (BMI_body) + Branch 2 (BMI_face) with Quality Gate & Inverse-Variance Fusion."""
     warnings: List[str] = []
 
     b_est = body_estimator or BodyBMIEstimator()
     f_est = face_estimator or FaceToBMIViTEstimator()
 
-    # Branch 1: Body Ratios + Landmark Confidence Quality Gate (> 0.65)
     ratios, landmark_conf = extract_scale_invariant_body_ratios(
         all_landmarks_px=all_landmarks_px,
         height_px=height_px,
@@ -389,7 +339,6 @@ def estimate_bmi_dual_branch(
             f"ความเชื่อมั่นจุดพิกัดร่างกายต่ำ ({landmark_conf:.2f} ≤ {MIN_LANDMARK_CONFIDENCE}) — ปิดสาย BMI_body"
         )
 
-    # Branch 2: Face ViT + Face Detection Quality Gate
     face_res = f_est.predict(front_image_rgb, all_landmarks_px)
     face_passed = bool(face_res["available"] and face_res["bmi_face"] is not None)
     bmi_face: Optional[float] = face_res["bmi_face"]
@@ -399,7 +348,6 @@ def estimate_bmi_dual_branch(
     mse_body = b_est.cv_mse
     mse_face = float(mse_face_override) if mse_face_override is not None else f_est.cv_mse
 
-    # Late Fusion + Automatic Fallback
     if body_passed and face_passed and bmi_body is not None and bmi_face is not None:
         w_body, w_face = compute_inverse_variance_weights(mse_body, mse_face)
         bmi_fused = w_body * bmi_body + w_face * bmi_face

@@ -1,14 +1,3 @@
-"""
-EvalFat AI — Automated Unit / Smoke Tests for Clinical Inference Pipeline
-=========================================================================
-
-ทดสอบ 4 เคสจำลอง + ตรวจสอบความสอดคล้องทางคณิตศาสตร์ (FMI + FFMI ≈ BMI):
-1. เคสเกณฑ์ปกติ (Healthy)
-2. เคสคาบเกี่ยว (Borderline — ช่วง ± std คร่อมเส้นแบ่งเกณฑ์ Gallagher)
-3. เคสภาวะอ้วนและอ้วนลงพุง (Obese + Abdomen >= 90 cm + WHtR >= 0.50)
-4. เคสค่าอยู่นอกช่วงข้อมูลเทรน (Age = 18 ปี, BMI สูงมาก) เพื่อตรวจว่าขึ้น warnings ถูกต้อง
-"""
-
 from __future__ import annotations
 
 import json
@@ -34,9 +23,6 @@ def run_all_tests() -> None:
     print(f"Loaded model: {predictor.config['model_name']} [{predictor.config['experiment_key']}]")
     print(f"Model path  : {predictor.model_path}\n")
 
-    # ------------------------------------------------------------------
-    # Case 1: Healthy (ชาย อายุ 28 สูง 175 นน. 62 รอบเอว 72 ซม. — ลีน/สมส่วน)
-    # ------------------------------------------------------------------
     res_healthy = predictor.predict_clinical_report(
         age=28, weight_kg=62.0, height_cm=175.0, abdomen_cm=72.0,
         sex="male", gallagher_reference="asian",
@@ -47,9 +33,6 @@ def run_all_tests() -> None:
     assert res_healthy["clinical_report"]["classifications"]["central_obesity"]["overall_risk"] == "Normal"
     print(f"✅ Case 1 (Healthy) PASSED -> BF={res_healthy['clinical_report']['body_composition']['body_fat_pct']}% ({cat1})")
 
-    # ------------------------------------------------------------------
-    # Case 2: Borderline (ชาย อายุ 32 สูง 172 นน. 74 รอบเอว 92 ซม. — ช่วง ±std คร่อม 20% หรือ 25%)
-    # ------------------------------------------------------------------
     res_borderline = predictor.predict_clinical_report(
         age=32, weight_kg=74.0, height_cm=172.0, abdomen_cm=92.0,
         sex="male", gallagher_reference="standard",
@@ -64,9 +47,6 @@ def run_all_tests() -> None:
         f"overlapping={bd2['overlapping_categories']}"
     )
 
-    # ------------------------------------------------------------------
-    # Case 3: Obese + Central Obesity (ชาย อายุ 48 สูง 170 นน. 102 รอบเอว 114 ซม.)
-    # ------------------------------------------------------------------
     res_obese = predictor.predict_clinical_report(
         age=48, weight_kg=102.0, height_cm=170.0, abdomen_cm=114.0,
         sex="male", gallagher_reference="asian",
@@ -83,9 +63,6 @@ def run_all_tests() -> None:
         f"WHtR={cls3['central_obesity']['whtr']}"
     )
 
-    # ------------------------------------------------------------------
-    # Case 4: Out-of-Range Warnings (อายุ 75 ปี > 59, BMI > 63.4, WHtR > 1.0349)
-    # ------------------------------------------------------------------
     res_oor = predictor.predict_clinical_report(
         age=75, weight_kg=200.0, height_cm=170.0, abdomen_cm=180.0,
         sex="female", gallagher_reference="asian",

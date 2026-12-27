@@ -1,20 +1,3 @@
-"""
-EvalFat AI — Phase 1: Train Whole-Body DXA % Body Fat Models on NHANES Cycle J
-==============================================================================
-
-รวมไฟล์ NHANES Cycle J ตัวจริง (`DXX_J.XPT`, `BMX_J.XPT`, `DEMO_J.XPT`) ด้วย `SEQN`
-แล้วเทรนและประเมินโมเดล `BayesianRidge` (ใน `StandardScaler` Pipeline) ด้วย
-5×5 Repeated K-Fold Cross-Validation แยก 2 ชุดฟีเจอร์:
-  1. Zero-Input : ['Age', 'Sex', 'BMI', 'WHtR']
-  2. Precision  : ['Age', 'Sex', 'BMI', 'Abdomen_cm', 'WHtR']
-
-บันทึกโมเดลพร้อม Metadata และรัน Smoke Test (`return_std=True`, ตรวจ NaN) อัตโนมัติ
-
-Usage:
-------
-.venv/bin/python train/train_bodyfat.py
-"""
-
 from __future__ import annotations
 
 import os
@@ -50,7 +33,6 @@ FEATURE_SETS: Dict[str, List[str]] = {
 
 
 def load_and_clean_nhanes_j(nhanes_dir: Path = NHANES_DIR) -> pd.DataFrame:
-    """Load Cycle J XPT files, inner-merge on SEQN, clean invalid rows, and engineer features."""
     dxx_path = nhanes_dir / "DXX_J.XPT"
     bmx_path = nhanes_dir / "BMX_J.XPT"
     demo_path = nhanes_dir / "DEMO_J.XPT"
@@ -75,7 +57,6 @@ def load_and_clean_nhanes_j(nhanes_dir: Path = NHANES_DIR) -> pd.DataFrame:
     n_raw = len(merged)
     df = merged.dropna().copy()
 
-    # คัดกรองค่าทางกายวิภาคที่ผิดปกติ/เป็นไปไม่ได้
     valid_mask = (
         (df["DXDTOPF"] > 2.0)
         & (df["DXDTOPF"] < 75.0)
@@ -87,9 +68,8 @@ def load_and_clean_nhanes_j(nhanes_dir: Path = NHANES_DIR) -> pd.DataFrame:
     )
     df = df.loc[valid_mask].reset_index(drop=True)
 
-    # สร้างคอลัมน์มาตรฐานสำหรับโมเดล
     df["Age"] = df["RIDAGEYR"].astype(np.float64)
-    df["Sex"] = (df["RIAGENDR"] == 1.0).astype(np.float64)  # 1.0 = Male, 0.0 = Female
+    df["Sex"] = (df["RIAGENDR"] == 1.0).astype(np.float64)
     df["BMI"] = df["BMXBMI"].astype(np.float64)
     df["Abdomen_cm"] = df["BMXWAIST"].astype(np.float64)
     df["WHtR"] = (df["BMXWAIST"] / df["BMXHT"]).astype(np.float64)
@@ -128,7 +108,6 @@ def evaluate_5x5_cv_with_subgroups(
     df: pd.DataFrame,
     feature_cols: List[str],
 ) -> Dict[str, Any]:
-    """Run 5×5 Repeated K-Fold CV and compute overall + subgroup metrics (Male, Female, Asian)."""
     X = df[feature_cols].to_numpy(dtype=np.float64)
     y = df[TARGET_COL].to_numpy(dtype=np.float64)
     is_male = df["Sex"].to_numpy() == 1.0
@@ -178,7 +157,6 @@ def evaluate_5x5_cv_with_subgroups(
     train_s = _summarize(buckets["train"])
     overfit_gap = round(overall["rmse_mean"] - train_s["rmse_mean"], 4)
 
-    # 5-Fold Out-of-Fold Uncertainty Calibration (PICP_68, PICP_95)
     kf = KFold(n_splits=5, shuffle=True, random_state=42)
     oof_pred = np.zeros(len(df), dtype=np.float64)
     oof_std = np.zeros(len(df), dtype=np.float64)
@@ -213,19 +191,16 @@ def evaluate_5x5_cv_with_subgroups(
 
 
 def predict_pipeline_with_std(pipe: Pipeline, X: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Safely predict `(mean, std)` from a StandardScaler + BayesianRidge Pipeline."""
     X_trans = pipe[:-1].transform(X)
     pred, std = pipe[-1].predict(X_trans, return_std=True)
     return np.asarray(pred, dtype=np.float64), np.asarray(std, dtype=np.float64)
 
 
 def run_smoke_test(model_dir: Path, df_sample: pd.DataFrame) -> None:
-    """Reload saved model + config and verify zero NaNs, exact shape, and working return_std."""
     cfg = json.loads((model_dir / "model_config.json").read_text(encoding="utf-8"))
     pipe: Pipeline = joblib.load(model_dir / cfg["model_file"])
     cols: List[str] = cfg["features"]
 
-    # ทดสอบ 3 ตัวอย่าง: ชาย 1, หญิง 1, เอเชีย 1
     samples = pd.concat(
         [
             df_sample[df_sample["Sex"] == 1.0].iloc[:1],
@@ -273,7 +248,6 @@ def main() -> None:
 
         eval_res = evaluate_5x5_cv_with_subgroups(df, feat_cols)
 
-        # Refit final model on 100% of cleaned NHANES Cycle J data
         X_full = df[feat_cols].to_numpy(dtype=np.float64)
         y_full = df[TARGET_COL].to_numpy(dtype=np.float64)
         final_pipe = Pipeline([("scaler", StandardScaler()), ("model", BayesianRidge())])
@@ -322,7 +296,6 @@ def main() -> None:
 
         full_report["models"][mode_key] = config
 
-        # Print summary table for Overall, Male, Female, Asian
         table_rows = [
             {
                 "Mode": mode_key,
@@ -359,7 +332,6 @@ def main() -> None:
             f"PICP_95={eval_res['uncertainty_oof']['picp_95_pct']:.2f}%"
         )
 
-        # Smoke test reload & predict with return_std=True
         run_smoke_test(mode_dir, df)
 
     pd.DataFrame(summary_rows).to_csv(OUTPUT_DIR / "nhanes_dxa_cv_report.csv", index=False)

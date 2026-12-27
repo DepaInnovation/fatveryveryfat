@@ -1,21 +1,3 @@
-"""
-EvalFat AI — Vision-Only Biometric Pipeline (Standing Straight / Arms-Down Mode)
-================================================================================
-
-โหมดสำหรับภาพถ่ายท่า **ยืนตรงแขนแนบลำตัว (Standing Straight)**
-- ตรวจเช็กท่ายืนตรง (ข้อมืออยู่ต่ำกว่าระดับไหล่ และลำตัวตั้งตรง)
-- **Torso-Isolated Width Extraction (ภาพหน้าตรง):** แยกเฉพาะช่วงลำตัวตรงกลาง
-  ออกจากแขนสองข้างที่ห้อยลงมา (ตัดช่องว่างและแขนออกอัตโนมัติ + ใช้พิกัดศอก/ข้อมือ
-  กันแขนแนบชิดลำตัว) ทำให้ได้ความกว้างเอวและสะโพกจริงโดยไม่รวมแขน
-- รองรับทั้งระบุส่วนสูง (`user_height_cm`) และไม่ระบุส่วนสูง (`None`)
-- รองรับ Depth Anything V2 (`use_depth_v2=True`)
-
-Required Packages:
-------------------
-pip install numpy opencv-python pillow mediapipe
-pip install torch transformers  # เฉพาะเมื่อเปิดใช้ use_depth_v2=True
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -61,23 +43,15 @@ from process.core import (
     save_mediapipe_overlays,
 )
 
-# Additional MediaPipe Landmark indices for elbows (arm exclusion in standing mode)
 LM_LEFT_ELBOW = 13
 LM_RIGHT_ELBOW = 14
 
 
-# ---------------------------------------------------------------------------
-# Standing Straight Posture Check & Torso-Isolated Measurement
-# ---------------------------------------------------------------------------
 def check_standing_straight(
     landmarks: Any,
     view_name: str,
     visibility_threshold: float = DEFAULT_VISIBILITY_THRESHOLD,
 ) -> Tuple[bool, str]:
-    """Verify standing-straight posture (wrists below shoulders, body upright).
-
-    Note: In image coordinates, Y increases downward, so "below" means larger Y.
-    """
     l_sh, r_sh = landmarks[LM_LEFT_SHOULDER], landmarks[LM_RIGHT_SHOULDER]
     l_wr, r_wr = landmarks[LM_LEFT_WRIST], landmarks[LM_RIGHT_WRIST]
 
@@ -117,7 +91,6 @@ def check_standing_straight(
 
 
 def _find_contiguous_runs(row_mask: np.ndarray) -> List[Tuple[int, int]]:
-    """Return list of (x_start, x_end) inclusive for every contiguous foreground run."""
     xs = np.flatnonzero(row_mask > 0)
     if xs.size == 0:
         return []
@@ -137,7 +110,6 @@ def _interpolate_arm_x_at_y(
     img_h: int,
     visibility_threshold: float = 0.4,
 ) -> Optional[int]:
-    """Interpolate arm centerline X coordinate at target_y along shoulder->elbow->wrist."""
     sh, el, wr = landmarks[sh_idx], landmarks[el_idx], landmarks[wr_idx]
     segments = [
         (sh, el),
@@ -167,14 +139,6 @@ def extract_torso_span_standing(
     right_arm_x: Optional[int] = None,
     band_half_height: int = 2,
 ) -> HorizontalSpan:
-    """Measure ONLY the torso width in front-view standing posture (excluding hanging arms).
-
-    1. Finds all contiguous foreground runs along each row in [y - band, y + band].
-    2. Selects the run containing the torso centerline `x_center` (automatically
-       excluding arms whenever there is any gap between torso and arms).
-    3. If an arm touches the torso (no gap), clamps the outer edge at the arm's
-       centerline X coordinate so the arm width does not inflate the waist/hip.
-    """
     h, _ = binary_mask.shape
     y_min = max(0, y_coord - band_half_height)
     y_max = min(h - 1, y_coord + band_half_height)
@@ -188,7 +152,6 @@ def extract_torso_span_standing(
         if not runs:
             continue
 
-        # เลือกช่วง foreground ที่คร่อมแนวกลางลำตัว (x_center)
         chosen: Optional[Tuple[int, int]] = None
         for s, e in runs:
             if s <= x_center <= e:
@@ -199,7 +162,6 @@ def extract_torso_span_standing(
 
         xl, xr = chosen
 
-        # Fallback: หากแขนแนบติดลำตัวจนไม่มีช่องว่าง ให้จำกัดขอบไม่ให้เลยแนวแขน
         if left_arm_x is not None and left_arm_x < x_center - 10 and xl < left_arm_x:
             xl = left_arm_x
         if right_arm_x is not None and right_arm_x > x_center + 10 and xr > right_arm_x:
@@ -240,7 +202,6 @@ def analyze_single_view_standing(
     segmentation_threshold: float = DEFAULT_SEGMENTATION_THRESHOLD,
     reject_blurry: bool = False,
 ) -> ViewAnalysis:
-    """Analyze one view in standing-straight (arms-down) posture."""
     img_h, img_w = image_rgb.shape[:2]
 
     blur_score, is_blurry = assess_image_sharpness(image_rgb, blur_threshold=blur_threshold)
@@ -284,7 +245,6 @@ def analyze_single_view_standing(
     y_waist = int(np.clip(y_waist, 0, img_h - 1))
 
     if view_name == "front":
-        # แนวกลางลำตัวสำหรับแยกช่วงลำตัวออกจากแขนในภาพหน้าตรง
         sh_cx = 0.5 * (landmarks[LM_LEFT_SHOULDER].x + landmarks[LM_RIGHT_SHOULDER].x) * img_w
         hip_cx = 0.5 * (landmarks[LM_LEFT_HIP].x + landmarks[LM_RIGHT_HIP].x) * img_w
         waist_cx = int(round(sh_cx + WAIST_RATIO_FROM_SHOULDER * (hip_cx - sh_cx)))
@@ -319,7 +279,6 @@ def analyze_single_view_standing(
             binary_mask, y_hip, hip_cx_int, height_px, cm_per_px, h_left_arm, h_right_arm
         )
     else:
-        # ภาพด้านข้าง: วัดขอบหน้าสุด-หลังสุดตามปกติ
         shoulder_span = extract_silhouette_span(binary_mask, y_shoulder, height_px, cm_per_px)
         waist_span = extract_silhouette_span(binary_mask, y_waist, height_px, cm_per_px)
         hip_span = extract_silhouette_span(binary_mask, y_hip, height_px, cm_per_px)
@@ -373,16 +332,12 @@ def analyze_single_view_standing(
     )
 
 
-# ---------------------------------------------------------------------------
-# Debug Overlay (Standing Straight Badge)
-# ---------------------------------------------------------------------------
 def render_debug_overlay_standing(
     image_rgb: np.ndarray,
     analysis: ViewAnalysis,
     user_height_cm: Optional[float] = None,
     title: Optional[str] = None,
 ) -> np.ndarray:
-    """Render debug overlay with Standing Straight posture badge and torso-only lines."""
     canvas = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2BGR)
     img_h, img_w = canvas.shape[:2]
 
@@ -450,7 +405,6 @@ def render_debug_overlay_standing(
             text = f"{label}: {span.width_ratio:.3f}H ({span.width_px:.0f} px)"
         legend_rows.append((text, color))
 
-    # ย้ายป้ายตัวเลขทั้งหมดมาไว้ที่มุมล่างขวา จะได้เห็นเส้นวัดและแถบส่วนสูงชัดเจน
     row_step = int(38 * scale_factor)
     margin_right = 16
     bottom_y = img_h - int(18 * scale_factor)
@@ -484,7 +438,6 @@ def save_debug_overlays_standing(
     output_dir: Union[str, Path],
     prefix: str = "standing_debug",
 ) -> Dict[str, str]:
-    """Save front, side, and combined debug overlay images for standing mode."""
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
 
@@ -531,9 +484,6 @@ def save_debug_overlays_standing(
     }
 
 
-# ---------------------------------------------------------------------------
-# Main Entry Point (Standing Straight Mode)
-# ---------------------------------------------------------------------------
 def extract_body_features_standing(
     front_image_path: Union[str, Path],
     side_image_path: Union[str, Path],
@@ -550,7 +500,6 @@ def extract_body_features_standing(
     debug_prefix: str = "standing_debug",
     raise_on_error: bool = False,
 ) -> Dict[str, Any]:
-    """Extract body features from 2-view photos in Standing Straight (arms-down) posture."""
     try:
         height_cm: Optional[float] = None
         if user_height_cm is not None:
@@ -770,15 +719,11 @@ def extract_body_features_standing(
         }
 
 
-# ===========================================================================
-# 👇 แก้ที่อยู่รูปตรงนี้แล้วกด Run ได้เลย (สำหรับโหมดยืนตรงแขนแนบลำตัว) 👇
-# ===========================================================================
 DEFAULT_FRONT_IMAGE = "Front-Side/D003-1.jpg"
 DEFAULT_SIDE_IMAGE = "Front-Side/D003-2.jpg"
-DEFAULT_HEIGHT_CM: Optional[float] = None  # ใส่ None ถ้าไม่ระบุ หรือใส่ตัวเลข ซม. เช่น 170.0
+DEFAULT_HEIGHT_CM: Optional[float] = None
 DEFAULT_USE_DEPTH_V2 = False
 DEFAULT_DEBUG_DIR = "debug_outputs_standing"
-# ===========================================================================
 
 
 if __name__ == "__main__":

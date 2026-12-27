@@ -1,19 +1,3 @@
-"""
-EvalFat AI — Vision-Only Biometric Pipeline (Hands-on-Head Mode)
-=================================================================
-
-โหมดสำหรับภาพถ่ายท่า **ยกมือประสานท้ายทอย / ยกมือพ้นระดับไหล่ (Hands on Head)**
-- ตรวจเช็กตำแหน่งข้อมือ (Landmarks 15, 16) ว่าอยู่สูงกว่าระดับไหล่ (Landmarks 11, 12)
-- วัดความกว้างจริงจากขอบซ้ายสุดถึงขวาสุดของ Segmentation Mask (ไม่มีแขนบังเอว)
-- รองรับทั้งระบุส่วนสูง (`user_height_cm`) และไม่ระบุส่วนสูง (`None`)
-- รองรับ Depth Anything V2 (`use_depth_v2=True`)
-
-Required Packages:
-------------------
-pip install numpy opencv-python pillow mediapipe
-pip install torch transformers  # เฉพาะเมื่อเปิดใช้ use_depth_v2=True
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -44,7 +28,6 @@ def extract_body_features_hands_on_head(
     debug_prefix: str = "hands_on_head_debug",
     raise_on_error: bool = False,
 ) -> Dict[str, Any]:
-    """Extract body features from 2-view photos in Hands-on-Head posture."""
     result = _extract_hands_on_head(
         front_image_path=front_image_path,
         side_image_path=side_image_path,
@@ -64,15 +47,11 @@ def extract_body_features_hands_on_head(
     return result
 
 
-# ===========================================================================
-# 👇 แก้ที่อยู่รูปตรงนี้แล้วกด Run ได้เลย (สำหรับโหมดยกมือจับหัว) 👇
-# ===========================================================================
 DEFAULT_FRONT_IMAGE = "Front-Side/D003-1.jpg"
 DEFAULT_SIDE_IMAGE = "Front-Side/D003-2.jpg"
-DEFAULT_HEIGHT_CM: Optional[float] = None  # ใส่ None ถ้าไม่ระบุ หรือใส่ตัวเลข ซม. เช่น 170.0
+DEFAULT_HEIGHT_CM: Optional[float] = None
 DEFAULT_USE_DEPTH_V2 = False
 DEFAULT_DEBUG_DIR = "debug_outputs_hands_on_head"
-# ===========================================================================
 
 
 if __name__ == "__main__":

@@ -1,39 +1,7 @@
-"""
-EvalFat AI — 5×5 Repeated K-Fold Benchmark & Interactive Model Exporter
-=======================================================================
-
-สคริปต์ Python เดี่ยวครบวงจร (ไม่เชื่อมกับ `vision_pipeline.py` และไม่ใช้ Notebook):
-1. วิเคราะห์ฐานข้อมูล `final_data.csv` (Multicollinearity / VIF / Outliers) และ
-   เปรียบเทียบโมเดลทำนาย `% Body Fat` ด้วย 5×5 Repeated K-Fold Cross-Validation
-2. เปิดเมนู Interactive ใน Terminal ให้เลือกชุดข้อมูลและโมเดลที่ต้องการ (1 ตัวหรือหลายตัว)
-   เพื่อ Refit บนข้อมูลเต็มชุด, Export เป็น `.joblib` / `.cbm` + `model_config.json`
-   และรัน Smoke Test โหลดกลับมาทำนายจริงเพื่อยืนยันว่าไฟล์สมบูรณ์
-
-Installation:
--------------
-python -m pip install pandas numpy scikit-learn statsmodels matplotlib joblib
-
-Example Usage:
---------------
-# 1) รัน Benchmark + เปิดเมนู Interactive เลือก Export โมเดล
-python benchmark_and_export.py \
-    --data /Users/rifhan/Desktop/PSU_COMSCI/code_evalfat/student/Data/final_data.csv \
-    --output-dir ./benchmark_outputs
-
-# 2) รันแบบไม่โต้ตอบ (--no-interactive) พร้อมสั่ง Export ผ่าน CLI ตรงๆ
-python benchmark_and_export.py \
-    --data /Users/rifhan/Desktop/PSU_COMSCI/code_evalfat/student/Data/final_data.csv \
-    --output-dir ./benchmark_outputs \
-    --no-interactive \
-    --export-exp vision4_cleaned \
-    --export-models "BayesianRidge,RidgeCV"
-"""
-
 from __future__ import annotations
 
 import os
 
-# จำกัดจำนวน thread ก่อน import numpy / sklearn เพื่อไม่ให้แย่ง CPU ตอนรัน CV บน macOS
 os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
@@ -57,7 +25,6 @@ try:
     import joblib
     import matplotlib
 
-    # ตั้ง Agg backend ก่อน import pyplot เพื่อให้เซฟ PNG โดยไม่เปิดหน้าต่าง GUI
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
@@ -90,13 +57,12 @@ except ImportError as exc:
     )
     sys.exit(1)
 
-# ตรวจจับ CatBoost อัตโนมัติ (ถ้าติดตั้งไว้ใน .venv จะเพิ่มเข้ามาในตาราง กราฟ และเมนู Export)
 try:
     from catboost import CatBoostRegressor
 
     HAS_CATBOOST = True
 except ImportError:
-    CatBoostRegressor = None  # type: ignore[assignment,misc]
+    CatBoostRegressor = None
     HAS_CATBOOST = False
 
 TARGET_COL = "BodyFat"
@@ -109,7 +75,6 @@ PLOT_DPI = 160
 
 @dataclass
 class ExperimentRecord:
-    """Container for one benchmark experiment and its CV results."""
 
     key: str
     title: str
@@ -122,27 +87,20 @@ class ExperimentRecord:
 
 
 def slugify_name(name: str) -> str:
-    """Convert a model name into a clean filesystem-safe slug."""
     slug = re.sub(r"[^a-zA-Z0-9]+", "_", name.strip().lower()).strip("_")
     return slug or "model"
 
 
 def model_supports_return_std(estimator: Any) -> bool:
-    """Check whether a Pipeline or estimator natively supports `predict(..., return_std=True)`."""
     final_est = estimator.steps[-1][1] if isinstance(estimator, Pipeline) else estimator
     return isinstance(final_est, (BayesianRidge, GaussianProcessRegressor))
 
 
 def is_catboost_model(estimator: Any) -> bool:
-    """Check whether an estimator is a CatBoostRegressor instance."""
     return HAS_CATBOOST and CatBoostRegressor is not None and isinstance(estimator, CatBoostRegressor)
 
 
-# ---------------------------------------------------------------------------
-# 1. Data Diagnostics
-# ---------------------------------------------------------------------------
 def run_diagnostics(df: pd.DataFrame, feature_cols: List[str]) -> pd.Series:
-    """Print dataset shape, duplicates, summary stats, correlations, VIF, and extreme outliers."""
     print("=" * 80)
     print("1. DATA DIAGNOSTICS")
     print("=" * 80)
@@ -202,11 +160,7 @@ def run_diagnostics(df: pd.DataFrame, feature_cols: List[str]) -> pd.Series:
     return outlier_mask
 
 
-# ---------------------------------------------------------------------------
-# 2. Model Definitions
-# ---------------------------------------------------------------------------
 def build_models(include_gpr: bool = False) -> Dict[str, Any]:
-    """Build fresh regression model instances with leakage-safe Pipelines."""
     alphas = np.logspace(-2, 3, 25)
     models: Dict[str, Any] = {
         "Spline + BayesianRidge": Pipeline(
@@ -310,14 +264,10 @@ def build_models(include_gpr: bool = False) -> Dict[str, Any]:
     return models
 
 
-# ---------------------------------------------------------------------------
-# 3. 5×5 Repeated K-Fold Cross-Validation
-# ---------------------------------------------------------------------------
 def evaluate_models_cv(
     exp: ExperimentRecord,
     models: Dict[str, Any],
 ) -> pd.DataFrame:
-    """Run 5×5 Repeated K-Fold CV on one experiment and return sorted results DataFrame."""
     X = exp.df[exp.feature_cols].to_numpy(dtype=np.float64)
     y = exp.df[TARGET_COL].to_numpy(dtype=np.float64)
 
@@ -382,14 +332,10 @@ def evaluate_models_cv(
     return result_df
 
 
-# ---------------------------------------------------------------------------
-# 4. Out-of-Fold Uncertainty Calibration (BayesianRidge ± std)
-# ---------------------------------------------------------------------------
 def evaluate_uncertainty_oof(
     df: pd.DataFrame,
     feature_sets: Dict[str, List[str]],
 ) -> pd.DataFrame:
-    """Evaluate 5-Fold OOF uncertainty calibration (±1.0 std and ±1.96 std) via BayesianRidge."""
     print("\n" + "=" * 80)
     print("4. UNCERTAINTY CALIBRATION CHECK (5-Fold OOF BayesianRidge ± std)")
     print("=" * 80)
@@ -434,15 +380,11 @@ def evaluate_uncertainty_oof(
     return unc_df
 
 
-# ---------------------------------------------------------------------------
-# 5. Benchmark Comparison Chart (160 DPI)
-# ---------------------------------------------------------------------------
 def plot_benchmark_comparison(
     df_all12: pd.DataFrame,
     df_vision4: pd.DataFrame,
     output_path: Path,
 ) -> None:
-    """Create 2-panel horizontal bar chart comparing All-12 vs Vision-4 and Overfit Gap."""
     ordered = df_all12.sort_values("RMSE_mean", ascending=False).reset_index(drop=True)
     v4_map = df_vision4.set_index("Model")["RMSE_mean"].to_dict()
 
@@ -458,7 +400,6 @@ def plot_benchmark_comparison(
     fig_h = max(6.8, 0.52 * len(models) + 2.2)
     fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(15.5, fig_h), sharey=True)
 
-    # Left: All 12 vs Vision-4 CV RMSE
     b_all = ax_left.barh(
         y_pos + bar_h / 2, all12_rmse, height=bar_h, label="All 12 Features", color="#2B6CB0"
     )
@@ -490,7 +431,6 @@ def plot_benchmark_comparison(
                 fontsize=8.2,
             )
 
-    # Right: Overfitting Check (Train RMSE vs CV Test RMSE on All 12)
     b_tr = ax_right.barh(
         y_pos + bar_h / 2, train_rmse, height=bar_h, label="Train RMSE", color="#68D391"
     )
@@ -534,9 +474,6 @@ def plot_benchmark_comparison(
     plt.close(fig)
 
 
-# ---------------------------------------------------------------------------
-# 6. Model Refit, Export & Smoke-Test Verification
-# ---------------------------------------------------------------------------
 def verify_exported_model(
     model_path: Path,
     model_format: str,
@@ -544,7 +481,6 @@ def verify_exported_model(
     y_actual: float,
     fallback_std: float,
 ) -> Tuple[float, Optional[float]]:
-    """Reload exported model from disk and run a 1-row prediction smoke test."""
     if model_format == "catboost_cbm":
         if not HAS_CATBOOST or CatBoostRegressor is None:
             raise RuntimeError("CatBoost is unavailable for smoke-test reload.")
@@ -565,7 +501,7 @@ def verify_exported_model(
         return float(np.asarray(pred).reshape(-1)[0]), float(np.asarray(std).reshape(-1)[0])
 
     pred_val = float(np.asarray(loaded.predict(X_sample)).reshape(-1)[0])
-    _ = fallback_std  # documented in model_config.json for callers
+    _ = fallback_std
     _ = y_actual
     return pred_val, None
 
@@ -576,7 +512,6 @@ def export_single_model(
     include_gpr: bool,
     output_dir: Path,
 ) -> Path:
-    """Refit a fresh model instance on 100% of exp.df, save model + config, and smoke-test it."""
     assert exp.cv_df is not None
     fresh_models = build_models(include_gpr=include_gpr)
     if model_name not in fresh_models:
@@ -650,7 +585,6 @@ def export_single_model(
     with open(config_path, "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=2)
 
-    # Smoke Test: โหลดไฟล์โมเดลกลับมาทำนายแถวตัวอย่างที่ 1 เพื่อยืนยันว่าไฟล์ไม่เสีย
     X_sample = X_full[:1]
     y_actual = float(y_full[0])
     pred_val, std_val = verify_exported_model(
@@ -677,7 +611,6 @@ def parse_model_selection(
     raw_input: str,
     ranked_models: List[str],
 ) -> Optional[List[str]]:
-    """Parse interactive model selection string ('1', '1,3,5', 'top3', 'all')."""
     text = raw_input.strip().lower()
     if text == "all":
         return list(ranked_models)
@@ -709,7 +642,6 @@ def run_interactive_export_menu(
     output_dir: Path,
     chart_path: Optional[Path] = None,
 ) -> List[Path]:
-    """Run interactive terminal loop allowing user to export models from All-12 or Vision-4."""
     menu_order = [
         "all12_cleaned",
         "vision4_cleaned",
@@ -752,7 +684,6 @@ def run_interactive_export_menu(
         chosen_exp = exp_map[menu_order[int(choice) - 1]]
         assert chosen_exp.cv_df is not None
 
-        # Step 2: แสดงตารางโมเดลของชุดที่เลือกพร้อมเลขลำดับ
         while True:
             print(f"\n--- รายการโมเดลสำหรับชุด '{chosen_exp.key}' (เรียงตาม CV RMSE จากน้อยไปมาก) ---")
             table = chosen_exp.cv_df.copy()
@@ -810,7 +741,6 @@ def run_cli_export(
     include_gpr: bool,
     output_dir: Path,
 ) -> List[Path]:
-    """Export requested models non-interactively via CLI flags."""
     if export_exp not in exp_map:
         print(
             f"[ERROR] ไม่พบชุดการทดลอง '{export_exp}' (ตัวเลือกที่รองรับ: {list(exp_map.keys())})",
@@ -828,7 +758,6 @@ def run_cli_export(
     elif raw.lower() == "top3":
         selected = ranked_names[:3]
     else:
-        # แยกด้วยคอมมานอกวงเล็บ เพื่อรองรับชื่อที่มีคอมมาในวงเล็บ เช่น "CatBoost (d=3, L2=15)"
         requested = [m.strip() for m in re.split(r",(?![^(]*\))", raw) if m.strip()]
         slug_to_name = {slugify_name(n): n for n in ranked_names}
         lower_to_name = {n.lower(): n for n in ranked_names}
@@ -875,9 +804,6 @@ def run_cli_export(
     return exported_dirs
 
 
-# ---------------------------------------------------------------------------
-# CLI Entry Point
-# ---------------------------------------------------------------------------
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="5×5 Repeated K-Fold Benchmark + Interactive Model Exporter for EvalFat AI."
@@ -940,18 +866,15 @@ def main() -> None:
             print(f"[ERROR] ชุด {label} ขาดคอลัมน์: {missing}", file=sys.stderr)
             sys.exit(1)
 
-    # 1. Diagnostics
     outlier_mask = run_diagnostics(df, all_features)
     df_cleaned = df.loc[~outlier_mask].reset_index(drop=True)
 
-    # 2. Build models
     models = build_models(include_gpr=args.include_gpr)
     print(
         f"\nจำนวนโมเดลที่ทดสอบ: {len(models)} โมเดล "
         f"(CatBoost={'ON' if HAS_CATBOOST else 'OFF'}, GPR={'ON' if args.include_gpr else 'OFF'})"
     )
 
-    # 3. Run all 5 experiments & save CSVs
     experiments: List[ExperimentRecord] = [
         ExperimentRecord(
             key="all12_full",
@@ -1006,14 +929,12 @@ def main() -> None:
         exp.cv_df.to_csv(output_dir / exp.csv_filename, index=False)
         exp_map[exp.key] = exp
 
-    # 4. Uncertainty Calibration
     unc_df = evaluate_uncertainty_oof(
         df,
         {"All 12 Features": all_features, "Vision-4": VISION_4_FEATURES},
     )
     unc_df.to_csv(output_dir / "uncertainty_calibration_oof.csv", index=False)
 
-    # 5. Plot Comparison Chart (160 DPI)
     chart_path = output_dir / "model_benchmark_final_data.png"
     assert exp_map["all12_cleaned"].cv_df is not None
     assert exp_map["vision4_cleaned"].cv_df is not None
@@ -1028,14 +949,12 @@ def main() -> None:
     print(f"   - กราฟเปรียบเทียบ: {chart_path.resolve()}")
     print("=" * 80)
 
-    # เปิดรูปกราฟผลลัพธ์ขึ้นมาให้ดูก่อนเลือกโมเดล (เฉพาะโหมด Interactive บน macOS)
     if not args.no_interactive and sys.platform == "darwin":
         try:
             subprocess.run(["open", str(chart_path)], check=False)
         except Exception:
             pass
 
-    # 6. Export (CLI non-interactive OR Interactive menu)
     exported_dirs: List[Path] = []
     if args.no_interactive:
         if args.export_exp and args.export_models:

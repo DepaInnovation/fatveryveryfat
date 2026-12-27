@@ -1,11 +1,3 @@
-"""
-ไฟล์หลักสำหรับกดทดสอบรันวัดสัดส่วนจากรูปถ่าย (EvalFat AI Vision)
-- เลือกโหมดด้วยตัวเลข:
-    MODE = 0  -> ยืนตรงแขนแนบลำตัว (Standing Straight)
-    MODE = 1  -> ยกมือจับหัว (Hands on Head)
-- สร้างโฟลเดอร์เก็บผลลัพธ์แยกให้อัตโนมัติทุกครั้ง: results/test_1, results/test_2, ...
-"""
-
 import csv
 import json
 from typing import Optional
@@ -14,20 +6,16 @@ from process.core import create_next_test_dir, format_result_summary_txt
 from process.head import extract_body_features_hands_on_head
 from process.stand import extract_body_features_standing
 
-# ==========================================
-# 👇 แก้ตั้งค่าตรงนี้แล้วกด Run ได้เลย 👇
-# ==========================================
-MODE = 1                                 # 0 = ยืนตรง | 1 = ยกมือจับหัว
-FRONT_IMAGE = "Front-Side/IMG_4729.PNG"  # ที่อยู่รูปหน้าตรง
-SIDE_IMAGE = "Front-Side/IMG_4728.PNG"   # ที่อยู่รูปด้านข้าง
+MODE = 1
+FRONT_IMAGE = "Front-Side/IMG_4729.PNG"
+SIDE_IMAGE = "Front-Side/IMG_4728.PNG"
 
-USER_AGE: Optional[int] = 18             # อายุ (ปี) — ใส่ None ถ้าไม่ระบุ
-USER_HEIGHT_CM: Optional[float] = 172.0  # ส่วนสูงจริง (ซม.)
-USER_WEIGHT_KG: Optional[float] = 110.0   # น้ำหนัก (กก.)
+USER_AGE: Optional[int] = 18
+USER_HEIGHT_CM: Optional[float] = 172.0
+USER_WEIGHT_KG: Optional[float] = 110.0
 
-USE_DEPTH_V2 = True                     # True = เปิด Depth Anything V2 | False = ปิด
-RESULTS_BASE_DIR = "results"             # โฟลเดอร์เก็บผลลัพธ์ (test_1, test_2, ...)
-# ==========================================
+USE_DEPTH_V2 = True
+RESULTS_BASE_DIR = "results"
 
 ML_COLUMNS = [
     "Age", "Chest", "Abdomen", "Hip", "Thigh", "Biceps",
@@ -36,10 +24,8 @@ ML_COLUMNS = [
 
 
 if __name__ == "__main__":
-    # 1. สร้างโฟลเดอร์ถัดไปอัตโนมัติ เช่น results/test_1, results/test_2, ...
     test_dir = create_next_test_dir(base_dir=RESULTS_BASE_DIR, prefix="test_")
 
-    # 2. เลือกรันตามตัวเลข MODE (0 = ยืนตรง, 1 = ยกมือจับหัว)
     if MODE == 0:
         result = extract_body_features_standing(
             front_image_path=FRONT_IMAGE,
@@ -65,7 +51,6 @@ if __name__ == "__main__":
     else:
         raise ValueError(f"MODE ไม่ถูกต้อง: {MODE} (กรุณาใส่ 0 = ยืนตรง หรือ 1 = ยกมือจับหัว)")
 
-    # 3. บันทึกไฟล์ result.json, result.txt และ ml_features.csv ลงในโฟลเดอร์ test_N
     result["input_images"] = {
         "front": FRONT_IMAGE,
         "side": SIDE_IMAGE,

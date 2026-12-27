@@ -1,23 +1,3 @@
-"""
-EvalFat AI — Phase 2: Train BMI_body Model & Evaluate Dual-Branch Late Fusion
-=============================================================================
-
-1. เทรนและเปรียบเทียบโมเดลสายที่ 1 (`BMI_body`) บนชุดข้อมูลจริง:
-   - `student/Data/VisualBMI/extracted_visualbmi_features.csv` (n=5,837, GroupKFold by `person_id`)
-   - `student/Data/2DIm2BMI/Train/Image_train.csv` + `Test/Image_test.csv` (n=2,954)
-2. บันทึกโมเดล `BMI_body` ที่ดีที่สุดพร้อม Metadata (`cv_mse`, `cv_rmse`, `cv_mae`, `cv_r2`)
-   ลง `benchmark_outputs/bmi_dual_branch/bmi_body/`
-3. ตรวจสอบสถานะสายที่ 2 (`face-to-bmi-vit` ที่ `models/face_to_bmi_vit.pth`):
-   - หากมีไฟล์ Weight จริง: ประเมิน `BMI_face` และคำนวณ Inverse-Variance Late Fusion เทียบ
-     Body-only vs Face-only vs Fused บนชุดเดียวกัน
-   - หากยังไม่มีไฟล์ Weight: แจ้งตรงๆ พร้อมคำสั่งโหลด/เทรน (ไม่สุ่มค่าหลอกเด็ดขาด)
-4. รัน Smoke Test ตรวจสอบ Quality Gate & Fallback บนภาพจริงจาก `Front-Side/`
-
-Usage:
-------
-.venv/bin/python train/train_bmi.py
-"""
-
 from __future__ import annotations
 
 import os
@@ -64,11 +44,9 @@ OUTPUT_DIR = PROJECT_ROOT / "benchmark_outputs" / "bmi_dual_branch"
 
 
 def benchmark_visualbmi_body_models(df: pd.DataFrame) -> Tuple[str, Any, pd.DataFrame, np.ndarray]:
-    """Evaluate BMI_body candidate models with 5-Fold GroupKFold by `person_id`."""
     df_clean = df.copy()
     df_clean["is_female"] = df_clean["is_female"].astype(float)
     df_clean = df_clean.dropna(subset=BMI_BODY_FEATURE_COLUMNS + ["BMI", "person_id"]).reset_index(drop=True)
-    # ตัดค่า BMI สุดขั้วที่เป็น outlier ผิดปกติ
     df_clean = df_clean[(df_clean["BMI"] >= 12.0) & (df_clean["BMI"] <= 65.0)].reset_index(drop=True)
 
     X = df_clean[BMI_BODY_FEATURE_COLUMNS].to_numpy(dtype=np.float64)
@@ -125,11 +103,9 @@ def benchmark_visualbmi_body_models(df: pd.DataFrame) -> Tuple[str, Any, pd.Data
 
 
 def benchmark_2dim2bmi_secondary() -> Dict[str, Any]:
-    """Secondary benchmark on `2DIm2BMI` Train/Test split (no raw images, tabular 2D ratios)."""
     tr = pd.read_csv(TWODIM_TRAIN_CSV, header=None)
     te = pd.read_csv(TWODIM_TEST_CSV, header=None)
 
-    # Col 1 = BMI, Col 2..25 = 2D geometric/sex/age features (excluding Col 26-27 height/weight to keep Zero-Input)
     feat_idx = list(range(2, 26))
     X_tr = (
         tr.iloc[:, feat_idx]
@@ -174,7 +150,6 @@ def main() -> None:
     body_dir = OUTPUT_DIR / "bmi_body"
     body_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Train & evaluate Branch 1 (BMI_body) on VisualBMI
     print("=" * 78)
     print("Phase 2 — Branch 1: BMI_body Training on VisualBMI (5-Fold GroupKFold)")
     print("=" * 78)
@@ -205,12 +180,10 @@ def main() -> None:
     )
     vb_res_df.to_csv(OUTPUT_DIR / "bmi_body_visualbmi_cv.csv", index=False)
 
-    # Secondary check on 2DIm2BMI
     twodim_summary = benchmark_2dim2bmi_secondary()
     print("\n--- Secondary Benchmark: 2DIm2BMI (Train -> Test) ---")
     print(json.dumps(twodim_summary, ensure_ascii=False, indent=2))
 
-    # 2. Check Branch 2 (face-to-bmi-vit) & Late Fusion Table
     print("\n" + "=" * 78)
     print("Phase 2 — Branch 2 (face-to-bmi-vit) & Inverse-Variance Late Fusion Check")
     print("=" * 78)
@@ -253,12 +226,10 @@ def main() -> None:
             "   4. รัน `train/train_bmi.py` ซ้ำเพื่อคำนวณ MSE_face และน้ำหนัก Late Fusion จริง"
         )
 
-    # Verify Inverse-Variance formula mathematically
     w_b, w_f = compute_inverse_variance_weights(mse_body=float(best_row["CV_MSE"]), mse_face=12.25)
     assert abs((w_b + w_f) - 1.0) < 1e-9
     print(f"\n✅ Inverse-Variance Weight Formula Check (example MSE_face=12.25): w_body={w_b:.4f}, w_face={w_f:.4f}")
 
-    # 3. Smoke Test on a real photo (verify Quality Gate, Auto Face Crop, Fallback, Zero NaN)
     sample_front = PROJECT_ROOT / "Front-Side" / "D003-1.jpg"
     if sample_front.is_file():
         print("\n" + "=" * 78)
