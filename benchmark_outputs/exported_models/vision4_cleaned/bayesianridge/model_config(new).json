@@ -1,6 +1,7 @@
 {
-  "model_name": "BayesianRidge_NHANES_J_unified",
-  "mode": "unified_4feat",
+  "model_name": "BayesianRidge_Poly2_NHANES_J_precision",
+  "mode": "precision",
+  "experiment_key": "nhanes_dxa_poly2_precision",
   "model_format": "joblib",
   "model_file": "model(new).joblib",
   "target": "DXDTOPF",
@@ -8,57 +9,93 @@
     "Age",
     "Sex",
     "BMI",
-    "WHtR"
+    "WHtR",
+    "Height_cm",
+    "Weight_kg",
+    "Abdomen_cm",
+    "Hip_cm",
+    "Biceps_cm",
+    "WHR",
+    "Hip_to_H",
+    "Biceps_to_H",
+    "Is_Asian",
+    "inv_BMI",
+    "inv_WHtR",
+    "log_BMI",
+    "log_WHtR",
+    "log_Age"
   ],
   "feature_columns": [
     "Age",
     "Sex",
     "BMI",
-    "WHtR"
+    "WHtR",
+    "Height_cm",
+    "Weight_kg",
+    "Abdomen_cm",
+    "Hip_cm",
+    "Biceps_cm",
+    "WHR",
+    "Hip_to_H",
+    "Biceps_to_H",
+    "Is_Asian",
+    "inv_BMI",
+    "inv_WHtR",
+    "log_BMI",
+    "log_WHtR",
+    "log_Age"
   ],
   "sex_encoding": {
     "male": 1.0,
     "female": 0.0
   },
   "supports_return_std": true,
-  "cv_rmse": 4.1816,
-  "cv_mae": 3.3145,
-  "cv_r2": 0.7682,
-  "train_rmse": 4.1751,
-  "overfit_gap": 0.0065,
-  "fallback_uncertainty_std": 4.1816,
+  "cv_rmse": 3.1332,
+  "cv_mae": 2.4401,
+  "cv_r2": 0.8741,
+  "cv_metrics": {
+    "mae_mean": 2.4401,
+    "rmse_mean": 3.1332,
+    "r2_mean": 0.8741
+  },
+  "train_rmse": 3.0422,
+  "overfit_gap": 0.091,
+  "fallback_uncertainty_std": 3.1332,
   "subgroup_metrics": {
     "male": {
-      "mae_mean": 3.2342,
-      "mae_sd": 0.1021,
-      "rmse_mean": 4.0777,
-      "rmse_sd": 0.1339,
-      "r2_mean": 0.6847
+      "mae_mean": 2.3615,
+      "mae_sd": 0.1072,
+      "rmse_mean": 3.0245,
+      "rmse_sd": 0.1439,
+      "r2_mean": 0.8128,
+      "r2_sd": 0.0207
     },
     "female": {
-      "mae_mean": 3.3932,
-      "mae_sd": 0.1159,
-      "rmse_mean": 4.2779,
-      "rmse_sd": 0.1609,
-      "r2_mean": 0.6331
+      "mae_mean": 2.5148,
+      "mae_sd": 0.0891,
+      "rmse_mean": 3.2301,
+      "rmse_sd": 0.1296,
+      "r2_mean": 0.7706,
+      "r2_sd": 0.0125
     },
     "asian": {
-      "mae_mean": 3.044,
-      "mae_sd": 0.2129,
-      "rmse_mean": 3.9267,
-      "rmse_sd": 0.2716,
-      "r2_mean": 0.6734
+      "mae_mean": 2.3986,
+      "mae_sd": 0.1634,
+      "rmse_mean": 3.0973,
+      "rmse_sd": 0.207,
+      "r2_mean": 0.803,
+      "r2_sd": 0.0318
     }
   },
   "uncertainty_oof": {
-    "mean_std": 4.181,
-    "picp_68_pct": 68.92,
-    "picp_95_pct": 94.97
+    "mean_std": 3.1287,
+    "picp_68_pct": 69.65,
+    "picp_95_pct": 94.53
   },
   "feature_stats": {
     "Age": {
-      "min": 8.0,
-      "median": 27.0,
+      "min": 12.0,
+      "median": 32.0,
       "max": 59.0
     },
     "Sex": {
@@ -67,24 +104,48 @@
       "max": 1.0
     },
     "BMI": {
-      "min": 13.1,
-      "median": 25.7,
+      "min": 13.2,
+      "median": 26.7,
       "max": 63.4
     },
     "WHtR": {
-      "min": 0.3534,
-      "median": 0.5408,
+      "min": 0.3547,
+      "median": 0.5518,
       "max": 1.0349
+    },
+    "Height_cm": {
+      "min": 134.0,
+      "median": 165.9,
+      "max": 190.2
+    },
+    "Weight_kg": {
+      "min": 30.3,
+      "median": 74.0,
+      "max": 176.5
+    },
+    "Abdomen_cm": {
+      "min": 56.4,
+      "median": 92.0,
+      "max": 166.0
+    },
+    "Hip_cm": {
+      "min": 69.7,
+      "median": 101.0,
+      "max": 172.2
+    },
+    "Biceps_cm": {
+      "min": 17.6,
+      "median": 32.0,
+      "max": 52.7
+    },
+    "WHR": {
+      "min": 0.6726,
+      "median": 0.8985,
+      "max": 1.2384
     }
   },
-  "n_samples": 3617,
+  "n_samples": 3051,
   "sklearn_version": "1.9.1",
-  "dataset_scope_note": "Trained on CDC NHANES 2017–2018 Whole-Body DXA (Male & Female, age 8–59, incl. Asian n=559)",
-  "exported_at": "2026-12-27T20:15:10.841029+00:00",
-  "experiment_key": "nhanes_dxa_unified_4feat",
-  "cv_metrics": {
-    "mae_mean": 3.3145,
-    "rmse_mean": 4.1816,
-    "r2_mean": 0.7682
-  }
+  "dataset_scope_note": "Trained on CDC NHANES 2017–2018 (J) Whole-Body DXA with Hip & Biceps (Male & Female, age 8–59, n=3,051, incl. Asian n=518)",
+  "exported_at": "2026-12-28T16:30:51.251890+00:00"
 }

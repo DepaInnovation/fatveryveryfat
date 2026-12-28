@@ -1,9 +1,3 @@
-Mode,Group,RMSE,MAE,R2,Train_RMSE,Overfit_Gap
-zero_input,Overall (All),4.1816,3.3145,0.7682,4.1751,0.0065
-zero_input,Male (RIAGENDR=1),4.0777,3.2342,0.6847,,
-zero_input,Female (RIAGENDR=2),4.2779,3.3932,0.6331,,
-zero_input,Asian (RIDRETH3=6),3.9267,3.044,0.6734,,
-precision,Overall (All),4.1727,3.3132,0.7692,4.1646,0.0081
-precision,Male (RIAGENDR=1),4.0747,3.2398,0.6852,,
-precision,Female (RIAGENDR=2),4.2638,3.3853,0.6355,,
-precision,Asian (RIDRETH3=6),3.9233,3.0471,0.6738,,
+Mode,Samples,R2,RMSE,MAE,Overfit_Gap,Asian_R2,Asian_RMSE,PICP_95
+zero_input,8093,0.8457,3.4159,2.6823,0.0167,0.7529,3.6167,94.9
+precision,3051,0.8741,3.1332,2.4401,0.091,0.803,3.0973,94.53

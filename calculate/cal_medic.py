@@ -466,14 +466,53 @@ class EvalFatClinicalPredictor:
         sex_num = float(sex_encoding.get(sex.lower(), 1.0 if sex.lower() == "male" else 0.0))
 
         feature_dict: Dict[str, float] = dict(extra_features or {})
+
+        hip_cm_val = feature_dict.get("Hip_cm") or feature_dict.get("Hip")
+        if hip_cm_val is None or float(hip_cm_val) <= 0:
+            hip_cm_val = float(abdomen_cm) * (1.06 if sex_num == 1.0 else 1.15)
+        else:
+            hip_cm_val = float(hip_cm_val)
+
+        biceps_cm_val = feature_dict.get("Biceps_cm") or feature_dict.get("Biceps")
+        if biceps_cm_val is None or float(biceps_cm_val) <= 0:
+            biceps_cm_val = max(18.0, 14.0 + 0.72 * float(bmi) + (1.2 if sex_num == 1.0 else -0.8))
+        else:
+            biceps_cm_val = float(biceps_cm_val)
+
+        is_asian_val = feature_dict.get("Is_Asian")
+        if is_asian_val is None:
+            is_asian_val = 1.0 if gallagher_reference == "asian" else 0.0
+        else:
+            is_asian_val = float(is_asian_val)
+
+        safe_age = max(float(age), 1.0)
+        safe_bmi = max(float(bmi), 1.0)
+        safe_whtr = max(float(whtr), 0.1)
+
         feature_dict.update(
             {
-                "Age": float(age),
+                "Age": safe_age,
                 "Sex": sex_num,
-                "BMI": float(bmi),
+                "BMI": safe_bmi,
+                "Height_cm": float(height_cm),
+                "Weight_kg": float(weight_kg),
                 "Abdomen": float(abdomen_cm),
                 "Abdomen_cm": float(abdomen_cm),
-                "WHtR": float(whtr),
+                "Hip_cm": hip_cm_val,
+                "Biceps_cm": biceps_cm_val,
+                "WHtR": safe_whtr,
+                "WHR": float(abdomen_cm) / max(hip_cm_val, 1.0),
+                "Hip_to_H": hip_cm_val / float(height_cm),
+                "Biceps_to_H": biceps_cm_val / float(height_cm),
+                "Is_Asian": is_asian_val,
+                "inv_BMI": 1.0 / safe_bmi,
+                "inv_WHtR": 1.0 / safe_whtr,
+                "log_BMI": float(np.log(safe_bmi)),
+                "log_WHtR": float(np.log(safe_whtr)),
+                "log_Age": float(np.log(safe_age)),
+                "RFM": 64.0 - 20.0 * (1.0 / safe_whtr) + 12.0 * (1.0 - sex_num),
+                "BMI_x_WHtR": safe_bmi * safe_whtr,
+                "BMI_div_WHtR": safe_bmi / safe_whtr,
             }
         )
 

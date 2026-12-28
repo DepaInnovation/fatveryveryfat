@@ -1,6 +1,7 @@
 {
-  "model_name": "BayesianRidge_NHANES_J_precision",
+  "model_name": "BayesianRidge_Poly2_NHANES_J_precision",
   "mode": "precision",
+  "experiment_key": "nhanes_dxa_poly2_precision",
   "model_format": "joblib",
   "model_file": "model.joblib",
   "target": "DXDTOPF",
@@ -8,59 +9,93 @@
     "Age",
     "Sex",
     "BMI",
+    "WHtR",
+    "Height_cm",
+    "Weight_kg",
     "Abdomen_cm",
-    "WHtR"
+    "Hip_cm",
+    "Biceps_cm",
+    "WHR",
+    "Hip_to_H",
+    "Biceps_to_H",
+    "Is_Asian",
+    "inv_BMI",
+    "inv_WHtR",
+    "log_BMI",
+    "log_WHtR",
+    "log_Age"
   ],
   "feature_columns": [
     "Age",
     "Sex",
     "BMI",
+    "WHtR",
+    "Height_cm",
+    "Weight_kg",
     "Abdomen_cm",
-    "WHtR"
+    "Hip_cm",
+    "Biceps_cm",
+    "WHR",
+    "Hip_to_H",
+    "Biceps_to_H",
+    "Is_Asian",
+    "inv_BMI",
+    "inv_WHtR",
+    "log_BMI",
+    "log_WHtR",
+    "log_Age"
   ],
   "sex_encoding": {
     "male": 1.0,
     "female": 0.0
   },
   "supports_return_std": true,
-  "cv_rmse": 4.1727,
-  "cv_mae": 3.3132,
-  "cv_r2": 0.7692,
-  "train_rmse": 4.1646,
-  "overfit_gap": 0.0081,
-  "fallback_uncertainty_std": 4.1727,
+  "cv_rmse": 3.1332,
+  "cv_mae": 2.4401,
+  "cv_r2": 0.8741,
+  "cv_metrics": {
+    "mae_mean": 2.4401,
+    "rmse_mean": 3.1332,
+    "r2_mean": 0.8741
+  },
+  "train_rmse": 3.0422,
+  "overfit_gap": 0.091,
+  "fallback_uncertainty_std": 3.1332,
   "subgroup_metrics": {
     "male": {
-      "mae_mean": 3.2398,
-      "mae_sd": 0.1044,
-      "rmse_mean": 4.0747,
-      "rmse_sd": 0.1391,
-      "r2_mean": 0.6852
+      "mae_mean": 2.3615,
+      "mae_sd": 0.1072,
+      "rmse_mean": 3.0245,
+      "rmse_sd": 0.1439,
+      "r2_mean": 0.8128,
+      "r2_sd": 0.0207
     },
     "female": {
-      "mae_mean": 3.3853,
-      "mae_sd": 0.1127,
-      "rmse_mean": 4.2638,
-      "rmse_sd": 0.1556,
-      "r2_mean": 0.6355
+      "mae_mean": 2.5148,
+      "mae_sd": 0.0891,
+      "rmse_mean": 3.2301,
+      "rmse_sd": 0.1296,
+      "r2_mean": 0.7706,
+      "r2_sd": 0.0125
     },
     "asian": {
-      "mae_mean": 3.0471,
-      "mae_sd": 0.2082,
-      "rmse_mean": 3.9233,
-      "rmse_sd": 0.2682,
-      "r2_mean": 0.6738
+      "mae_mean": 2.3986,
+      "mae_sd": 0.1634,
+      "rmse_mean": 3.0973,
+      "rmse_sd": 0.207,
+      "r2_mean": 0.803,
+      "r2_sd": 0.0318
     }
   },
   "uncertainty_oof": {
-    "mean_std": 4.172,
-    "picp_68_pct": 68.79,
-    "picp_95_pct": 95.0
+    "mean_std": 3.1287,
+    "picp_68_pct": 69.65,
+    "picp_95_pct": 94.53
   },
   "feature_stats": {
     "Age": {
-      "min": 8.0,
-      "median": 27.0,
+      "min": 12.0,
+      "median": 32.0,
       "max": 59.0
     },
     "Sex": {
@@ -69,23 +104,48 @@
       "max": 1.0
     },
     "BMI": {
-      "min": 13.1,
-      "median": 25.7,
+      "min": 13.2,
+      "median": 26.7,
       "max": 63.4
     },
+    "WHtR": {
+      "min": 0.3547,
+      "median": 0.5518,
+      "max": 1.0349
+    },
+    "Height_cm": {
+      "min": 134.0,
+      "median": 165.9,
+      "max": 190.2
+    },
+    "Weight_kg": {
+      "min": 30.3,
+      "median": 74.0,
+      "max": 176.5
+    },
     "Abdomen_cm": {
-      "min": 46.5,
-      "median": 88.5,
+      "min": 56.4,
+      "median": 92.0,
       "max": 166.0
     },
-    "WHtR": {
-      "min": 0.3534,
-      "median": 0.5408,
-      "max": 1.0349
+    "Hip_cm": {
+      "min": 69.7,
+      "median": 101.0,
+      "max": 172.2
+    },
+    "Biceps_cm": {
+      "min": 17.6,
+      "median": 32.0,
+      "max": 52.7
+    },
+    "WHR": {
+      "min": 0.6726,
+      "median": 0.8985,
+      "max": 1.2384
     }
   },
-  "n_samples": 3617,
+  "n_samples": 3051,
   "sklearn_version": "1.9.1",
-  "dataset_scope_note": "Trained on CDC NHANES 2017–2018 Whole-Body DXA (Male & Female, age 8–59, incl. Asian n=559)",
-  "exported_at": "2026-12-27T20:15:10.918443+00:00"
+  "dataset_scope_note": "Trained on CDC NHANES 2017–2018 (J) Whole-Body DXA with Hip & Biceps (Male & Female, age 8–59, n=3,051, incl. Asian n=518)",
+  "exported_at": "2026-12-28T16:30:51.251890+00:00"
 }

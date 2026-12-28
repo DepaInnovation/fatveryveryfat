@@ -2,9 +2,9 @@
   "status": "success",
   "test_dir": "results/test_12",
   "comparison_summary": {
-    "precision_body_fat_pct": 40.5,
-    "zero_input_body_fat_pct": 42.59,
-    "body_fat_diff_zero_minus_precision": 2.09,
+    "precision_body_fat_pct": 40.9,
+    "zero_input_body_fat_pct": 37.31,
+    "body_fat_diff_zero_minus_precision": -3.59,
     "precision_bmi": 37.18,
     "zero_input_bmi": 27.9449,
     "bmi_diff_zero_minus_precision": -9.24
@@ -12,17 +12,31 @@
   "precision_mode": {
     "status": "success",
     "model_info": {
-      "model_name": "BayesianRidge_NHANES_J_unified",
-      "experiment_key": "nhanes_dxa_unified_4feat",
+      "model_name": "BayesianRidge_Poly2_NHANES_J_precision",
+      "experiment_key": "nhanes_dxa_poly2_precision",
       "feature_columns": [
         "Age",
         "Sex",
         "BMI",
-        "WHtR"
+        "WHtR",
+        "Height_cm",
+        "Weight_kg",
+        "Abdomen_cm",
+        "Hip_cm",
+        "Biceps_cm",
+        "WHR",
+        "Hip_to_H",
+        "Biceps_to_H",
+        "Is_Asian",
+        "inv_BMI",
+        "inv_WHtR",
+        "log_BMI",
+        "log_WHtR",
+        "log_Age"
       ],
       "uncertainty_source": "native_return_std",
-      "cv_rmse": 4.1816,
-      "dataset_scope_note": "Trained on CDC NHANES 2017–2018 Whole-Body DXA (Male & Female, age 8–59, incl. Asian n=559)"
+      "cv_rmse": 3.1332,
+      "dataset_scope_note": "Trained on CDC NHANES 2017–2018 (J) Whole-Body DXA with Hip & Biceps (Male & Female, age 8–59, n=3,051, incl. Asian n=518)"
     },
     "clinical_report": {
       "inputs": {
@@ -34,18 +48,18 @@
         "whtr": 0.7377
       },
       "body_composition": {
-        "body_fat_pct": 40.5,
-        "body_fat_std_pct": 4.18,
+        "body_fat_pct": 40.9,
+        "body_fat_std_pct": 3.22,
         "body_fat_range_68_pct": [
-          36.32,
-          44.69
+          37.67,
+          44.12
         ],
         "bmi_kg_m2": 37.18,
-        "fat_mass_kg": 44.55,
-        "fat_mass_std_kg": 4.6,
-        "ffm_kg": 65.44,
-        "fmi_kg_m2": 15.06,
-        "ffmi_kg_m2": 22.12
+        "fat_mass_kg": 44.98,
+        "fat_mass_std_kg": 3.55,
+        "ffm_kg": 65.01,
+        "fmi_kg_m2": 15.21,
+        "ffmi_kg_m2": 21.97
       },
       "classifications": {
         "gallagher_body_fat": {
@@ -63,7 +77,7 @@
         "kelly_fmi": {
           "reference": "Kelly et al. (2009) NHANES DXA",
           "sex": "male",
-          "fmi_kg_m2": 15.06,
+          "fmi_kg_m2": 15.21,
           "category": "Obese Class III",
           "category_th": "อ้วนระดับ 3 (Obese Class III)"
         },
@@ -81,13 +95,13 @@
       },
       "uncertainty_borderline": {
         "is_borderline": false,
-        "lower_bf_pct": 36.32,
-        "upper_bf_pct": 44.69,
+        "lower_bf_pct": 37.67,
+        "upper_bf_pct": 44.12,
         "overlapping_categories": [
           "Obese"
         ],
-        "explanation_th": "ค่าประเมินและช่วงความไม่แน่นอน (36.32%–44.69%) อยู่ในระดับ ภาวะอ้วน / ไขมันสะสมสูง (Obese) อย่างชัดเจน",
-        "explanation_en": "Estimated range (36.32%–44.69%) falls consistently within the 'Obese' category."
+        "explanation_th": "ค่าประเมินและช่วงความไม่แน่นอน (37.67%–44.12%) อยู่ในระดับ ภาวะอ้วน / ไขมันสะสมสูง (Obese) อย่างชัดเจน",
+        "explanation_en": "Estimated range (37.67%–44.12%) falls consistently within the 'Obese' category."
       },
       "warnings": [
         "ข้อมืออยู่ต่ำกว่าระดับไหล่ในภาพด้านข้าง",
@@ -152,16 +166,24 @@
       "Age": 18.0,
       "Sex": 1.0,
       "BMI": 27.9449,
-      "WHtR": 0.7377
+      "WHtR": 0.7377,
+      "inv_BMI": 0.0358,
+      "inv_WHtR": 1.3555,
+      "log_BMI": 3.3302,
+      "log_WHtR": -0.3042,
+      "log_Age": 2.8904,
+      "RFM": 36.8898,
+      "BMI_x_WHtR": 20.6158,
+      "BMI_div_WHtR": 37.8796
     },
     "prediction": {
-      "body_fat_pct": 42.59,
-      "body_fat_std_total": 4.47,
-      "body_fat_std_model_only": 4.19,
-      "body_fat_std_from_bmi": 1.56,
+      "body_fat_pct": 37.31,
+      "body_fat_std_total": 7.41,
+      "body_fat_std_model_only": 3.57,
+      "body_fat_std_from_bmi": 6.49,
       "body_fat_range_68_pct": [
-        38.11,
-        47.06
+        29.9,
+        44.71
       ]
     },
     "clinical_risk": {
@@ -172,19 +194,19 @@
       "whtr_risk": "High Risk",
       "borderline": {
         "is_borderline": false,
-        "lower_bf_pct": 38.11,
-        "upper_bf_pct": 47.06,
+        "lower_bf_pct": 29.9,
+        "upper_bf_pct": 44.71,
         "overlapping_categories": [
           "Obese"
         ],
-        "explanation_th": "ค่าประเมินและช่วงความไม่แน่นอน (38.11%–47.06%) อยู่ในระดับ ภาวะอ้วน / ไขมันสะสมสูง (Obese) อย่างชัดเจน",
-        "explanation_en": "Estimated range (38.11%–47.06%) falls consistently within the 'Obese' category."
+        "explanation_th": "ค่าประเมินและช่วงความไม่แน่นอน (29.90%–44.71%) อยู่ในระดับ ภาวะอ้วน / ไขมันสะสมสูง (Obese) อย่างชัดเจน",
+        "explanation_en": "Estimated range (29.90%–44.71%) falls consistently within the 'Obese' category."
       }
     },
     "model_info": {
-      "model_name": "BayesianRidge_NHANES_J_unified",
-      "n_samples": 3617,
-      "cv_rmse": 4.1816,
+      "model_name": "BayesianRidge_Poly2_NHANES_GJ_zero_input",
+      "n_samples": 8093,
+      "cv_rmse": 3.4159,
       "sklearn_version": "1.9.1"
     },
     "warnings": [

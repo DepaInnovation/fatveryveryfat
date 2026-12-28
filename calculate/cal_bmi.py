@@ -37,11 +37,10 @@ from process.stand import analyze_single_view_standing
 
 PostureMode = Literal["standing", "hands_on_head"]
 
-NHANES_UNIFIED_DIR = (
+NHANES_ZERO_INPUT_DIR = PROJECT_ROOT / "benchmark_outputs" / "nhanes_dxa_models" / "zero_input"
+NHANES_PRECISION_DIR = (
     PROJECT_ROOT / "benchmark_outputs" / "exported_models" / "vision4_cleaned" / "bayesianridge"
 )
-NHANES_ZERO_INPUT_DIR = NHANES_UNIFIED_DIR
-NHANES_PRECISION_DIR = NHANES_UNIFIED_DIR
 
 SCREENING_DISCLAIMER = (
     "ใช้เพื่อการคัดกรองเบื้องต้นเท่านั้น ไม่ใช่การวินิจฉัยทางการแพทย์ (Screening Only)"
@@ -119,6 +118,26 @@ def _check_feature_bounds(feature_dict: Dict[str, float], cfg: Dict[str, Any]) -
     return warnings
 
 
+def _build_zero_input_feature_dict(age: float, sex_num: float, bmi: float, whtr: float) -> Dict[str, float]:
+    safe_age = max(float(age), 1.0)
+    safe_bmi = max(float(bmi), 1.0)
+    safe_whtr = max(float(whtr), 0.1)
+    return {
+        "Age": safe_age,
+        "Sex": float(sex_num),
+        "BMI": safe_bmi,
+        "WHtR": safe_whtr,
+        "inv_BMI": 1.0 / safe_bmi,
+        "inv_WHtR": 1.0 / safe_whtr,
+        "log_BMI": math.log(safe_bmi),
+        "log_WHtR": math.log(safe_whtr),
+        "log_Age": math.log(safe_age),
+        "RFM": 64.0 - 20.0 * (1.0 / safe_whtr) + 12.0 * (1.0 - float(sex_num)),
+        "BMI_x_WHtR": safe_bmi * safe_whtr,
+        "BMI_div_WHtR": safe_bmi / safe_whtr,
+    }
+
+
 def predict_zero_input(
     front_image_path: Union[str, Path],
     side_image_path: Union[str, Path],
@@ -167,16 +186,18 @@ def predict_zero_input(
     )
 
     pipe, cfg = _load_nhanes_model(nhanes_model_dir)
-    feat_dict = {"Age": float(age), "Sex": sex_num, "BMI": bmi_fused, "WHtR": whtr}
+    feat_dict = _build_zero_input_feature_dict(float(age), sex_num, bmi_fused, whtr)
     cols: List[str] = list(cfg["features"])
     X = np.array([[feat_dict[c] for c in cols]], dtype=np.float64)
 
     bf_pred, bf_model_std = _predict_bayesian_pipeline(pipe, X)
 
-    bmi_idx = cols.index("BMI")
-    scaler_std_bmi = float(pipe.named_steps["scaler"].scale_[bmi_idx])
-    coef_bmi = float(pipe.named_steps["model"].coef_[bmi_idx])
-    d_bf_d_bmi = coef_bmi / max(scaler_std_bmi, 1e-8)
+    eps = 0.05
+    fd_plus = _build_zero_input_feature_dict(float(age), sex_num, bmi_fused + eps, whtr)
+    fd_minus = _build_zero_input_feature_dict(float(age), sex_num, max(1.0, bmi_fused - eps), whtr)
+    p_plus, _ = _predict_bayesian_pipeline(pipe, np.array([[fd_plus[c] for c in cols]], dtype=np.float64))
+    p_minus, _ = _predict_bayesian_pipeline(pipe, np.array([[fd_minus[c] for c in cols]], dtype=np.float64))
+    d_bf_d_bmi = (p_plus - p_minus) / (2.0 * eps)
     bf_propagated_std = math.sqrt(bf_model_std ** 2 + (d_bf_d_bmi * bmi_std) ** 2)
 
     bf_cat, age_band, _, age_warn = classify_gallagher_bf(
@@ -272,12 +293,37 @@ def predict_precision(
                 )
 
     pipe, cfg = _load_nhanes_model(nhanes_model_dir)
+    hip_front_cm = pixels_to_cm(front_res.hip.width_px, front_res.height_px, float(height_cm))
+    hip_side_cm = pixels_to_cm(side_res.hip.width_px, side_res.height_px, float(height_cm))
+    hip_cm = float(ellipse_circumference_ramanujan(hip_front_cm, hip_side_cm))
+    biceps_cm = max(18.0, 14.0 + 0.72 * bmi_true + (1.2 if sex_num == 1.0 else -0.8))
+    is_asian = 1.0 if gallagher_reference == "asian" else 0.0
+    safe_age = max(float(age), 1.0)
+    safe_bmi = max(bmi_true, 1.0)
+    safe_whtr = max(whtr, 0.1)
+
     feat_dict = {
-        "Age": float(age),
+        "Age": safe_age,
         "Sex": sex_num,
-        "BMI": bmi_true,
+        "BMI": safe_bmi,
+        "Height_cm": float(height_cm),
+        "Weight_kg": float(weight_kg),
         "Abdomen_cm": abdomen_cm,
-        "WHtR": whtr,
+        "Hip_cm": hip_cm,
+        "Biceps_cm": biceps_cm,
+        "WHtR": safe_whtr,
+        "WHR": abdomen_cm / max(hip_cm, 1.0),
+        "Hip_to_H": hip_cm / float(height_cm),
+        "Biceps_to_H": biceps_cm / float(height_cm),
+        "Is_Asian": is_asian,
+        "inv_BMI": 1.0 / safe_bmi,
+        "inv_WHtR": 1.0 / safe_whtr,
+        "log_BMI": math.log(safe_bmi),
+        "log_WHtR": math.log(safe_whtr),
+        "log_Age": math.log(safe_age),
+        "RFM": 64.0 - 20.0 * (1.0 / safe_whtr) + 12.0 * (1.0 - sex_num),
+        "BMI_x_WHtR": safe_bmi * safe_whtr,
+        "BMI_div_WHtR": safe_bmi / safe_whtr,
     }
     cols: List[str] = list(cfg["features"])
     X = np.array([[feat_dict[c] for c in cols]], dtype=np.float64)
